@@ -1,5 +1,7 @@
 """busyness-network scenarios."""
 
+import pytest
+
 from busyness.network import build
 
 from .helpers import lift, run
@@ -179,3 +181,33 @@ def test_a_walk_to_a_nearby_lift_pulls_like_that_lift():
 def test_a_short_lift_does_not_walk_back_to_its_own_bottom():
     net = build([lift("carpet", (0, 0, 1500), (0, 200, 1520), type="t-bar")])
     assert station_walks_of(net) == []
+
+
+def test_a_steep_run_and_a_gentle_run_with_the_same_drop():
+    net = build([run("steep", (0, 0, 2000), (0, -1000, 1700)), run("gentle", (2000, 0, 2000), (2000, -1200, 1700))])
+    for rid in ("steep", "gentle"):
+        (e,) = links_of(net, rid)
+        assert e.t == pytest.approx(1.5 * 300, rel=0.01)  # more than 1,000 or 1,200 m at 3.3 m/s
+        assert e.route_t == pytest.approx(e.t)  # neither is flat or very steep
+
+
+def test_a_near_flat_run():
+    net = build([run("flat", (0, 0, 2000), (0, -1000, 1980))])
+    (e,) = links_of(net, "flat")
+    assert e.t == pytest.approx(1000 / 3.3, rel=0.01)  # not 1.5 s x 20 m
+    assert e.route_t == pytest.approx(1.4 * e.t)  # poling feels slower still
+
+
+def test_a_red_and_a_blue_with_the_same_drop_and_length():
+    net = build([run("red", (0, 0, 2000), (0, -1000, 1800), grade=2),
+                 run("blue", (2000, 0, 2000), (2000, -1000, 1800), grade=1)])
+    (red,), (blue,) = links_of(net, "red"), links_of(net, "blue")
+    assert red.t == pytest.approx(blue.t)
+
+
+def test_a_lift_with_a_five_minute_ride():
+    chair = lift("l", (0, -1000, 1500), (0, 0, 2000))
+    chair.dur = 300
+    net = build([chair, run("r", (0, 0, 2000), (0, -1000, 1500))])
+    (e,) = links_of(net, "l", "lift")
+    assert e.t == pytest.approx(300 * 1.5 + 40)

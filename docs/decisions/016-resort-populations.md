@@ -2,7 +2,9 @@
 
 **Status:** Open. The reference figures are gathered; the approach is still to be decided.
 
-**Code today:** [busyness/villages.py](../../busyness/villages.py) (`skiers = lift capacity ÷ LIFTS_PER_HOUR`), [busyness/params.py](../../busyness/params.py) (`LIFTS_PER_HOUR = 3.5`).
+> **Since [018](018-measured-pace.md):** the ratio is measured: a domain's skiers are its lift capacity ÷ 5.4 (`CAPACITY_PER_SKIER`), tuned so the modelled queues match tracked ones on typical days. Whether the overlay should show a typical or a peak day is still open. The figures below use ÷ 3.5.
+
+**Code today:** [busyness/villages.py](../../busyness/villages.py) (`skiers = lift capacity ÷ CAPACITY_PER_SKIER`), [busyness/params.py](../../busyness/params.py) (`CAPACITY_PER_SKIER = 5.4`).
 
 ## Context
 

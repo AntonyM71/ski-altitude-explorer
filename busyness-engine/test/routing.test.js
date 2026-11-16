@@ -9,8 +9,8 @@ import { P, fixture } from "./helpers.js";
 test("two equal valleys share commuters both ways, and nobody commutes in a one-sector resort", () => {
   const linked = run(fixture("linked_valleys"), P);
   const total = Object.values(linked.demand).flat().reduce((s, [, c]) => s + c, 0);
-  // 30% of each valley's 1,143 skiers commute to the other (no other sector to choose from).
-  assert.ok(Math.abs(total - 0.3 * 4 * 571.4) < 1, `commuters ${total}`);
+  // 30% of each valley's 4,000 / 5.4 = 741 skiers commute to the other (no other sector to choose from).
+  assert.ok(Math.abs(total - 0.3 * 2 * (4000 / 5.4)) < 1, `commuters ${total}`);
   const one = run(fixture("shared_top"), P);
   assert.equal(Object.values(one.demand).flat().length, 0);
   assert.ok(one.links.out.every((x) => x === 0), "nobody commutes in the morning");

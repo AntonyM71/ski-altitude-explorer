@@ -33,7 +33,10 @@ test("reading a wait: a queue of 300 at a 1,800-an-hour lift is 10 minutes", () 
 });
 
 test("commuters count in the morning and evening views, not the day's", () => {
-  const r = run(fixture("linked_valleys"), P);
+  // Everyone leaves at 9:00 (ARRIVE_MIN 1). The longest commute, from L1a's village up L1a, down R1a, up L1b and along
+  // the 9.3 km link run, is at most 640 + 1,365 + 640 + 2,805 s, about 91 minutes, so every commuter has arrived by
+  // 11:00. (With arrivals spread to 10:00, the last commuters are still on the link run at 11:00.)
+  const r = run(fixture("linked_valleys"), { ...P, ARRIVE_MIN: 1 });
   const most = (arr) => arr.reduce((m, x) => Math.max(m, x), 0);
   assert.ok(most(r.links.out) > 0 && most(r.links.back) > 0, "commuters cross links in the rushes");
   assert.ok(most(r.links.commute) < 1e-6, "and none by day");

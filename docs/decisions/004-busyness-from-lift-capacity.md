@@ -4,6 +4,8 @@
 
 > **Since [017](017-day-simulation.md):** lifts no longer run at capacity by assumption. They carry the skiers who reach them, up to capacity, in a simulated day. The domain's skiers are still lift capacity ÷ 3.5, now visibly too many (see 016).
 
+> **Since [018](018-measured-pace.md):** pace and the population ratio are measured from tracked ski days. Runs take 1.5 s per metre of drop (no faster than 3.3 m/s), lifts 1.5× their ride time plus 40 s of loading, and a domain's skiers are its lift capacity ÷ 5.4 (`CAPACITY_PER_SKIER`), not ÷ 3.5 rides an hour.
+
 **Code:** [busyness/](../../busyness/) (structure: network, villages, sectors) and [busyness-engine/](../../busyness-engine/) (behaviour: laps, commuting, views); see [012](012-busyness-production-architecture.md)
 
 ## Context

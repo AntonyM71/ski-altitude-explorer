@@ -34,3 +34,4 @@ Each record explains one analytical decision: the problem, what we chose, the ev
 | [015](015-lift-queues.md) | Lift queues: waits where lifts are overfull, and skiers who avoid them | Proposed |
 | [016](016-resort-populations.md) | Resort populations: published bed counts as the reference | Open |
 | [017](017-day-simulation.md) | Simulate the day, with every skier conserved | Proposed |
+| [018](018-measured-pace.md) | Measured pace: run and lift times, and the population, from tracked ski days | Proposed |

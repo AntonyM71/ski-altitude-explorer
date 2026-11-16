@@ -4,8 +4,8 @@
   "id": "shared_top",
   "name": "shared_top"
  },
- "model_version": 4,
- "fingerprint": "3635fbad5a9c681a",
+ "model_version": 5,
+ "fingerprint": "7bbd70628fd0b2cb",
  "places": {
   "source": "none",
   "release": null
@@ -22,7 +22,7 @@
    "b": 0,
    "k": "lift",
    "len": 1000.0,
-   "rt": 490.0,
+   "rt": 640.0,
    "cap": 2000,
    "lift": 0
   },
@@ -31,7 +31,7 @@
    "b": 0,
    "k": "lift",
    "len": 1038.5,
-   "rt": 505.39,
+   "rt": 663.08,
    "cap": 2000,
    "lift": 1
   },
@@ -40,7 +40,7 @@
    "b": 1,
    "k": "run",
    "len": 1000.0,
-   "rt": 216.67,
+   "rt": 1365.0,
    "g": 1,
    "grad": 0.7,
    "run": "R1"
@@ -50,7 +50,7 @@
    "b": 2,
    "k": "run",
    "len": 1038.5,
-   "rt": 225.0,
+   "rt": 1365.0,
    "g": 1,
    "grad": 0.6740748137999273,
    "run": "R2"
@@ -112,7 +112,7 @@
     ]
    ],
    "cap": 2000,
-   "skiers": 571.4
+   "skiers": 370.4
   },
   {
    "name": "Lb",
@@ -124,7 +124,7 @@
     ]
    ],
    "cap": 2000,
-   "skiers": 571.4
+   "skiers": 370.4
   }
  ],
  "expected": {

@@ -312,12 +312,12 @@ def build(feats: list[Feature]) -> Network:
             if f.kind == "run":
                 if pts[0][2] < pts[-1][2]:
                     a, b = b, a  # downhill
-                t = length / (P.RUN_SPEED[f.grade] * P.flat_speed(f.grad))
+                t = max(P.RUN_S_PER_M * abs(pts[0][2] - pts[-1][2]), length / P.RUN_FLOOR_MS)
                 net.links.append(Link(a, b, "run", fi, length, t, t * P.route_effort(f.grad)))
             else:
                 if pts[0][2] > pts[-1][2]:
                     a, b = b, a  # uphill
-                t = (f.dur or length / f.speed) + P.WAIT_S
+                t = (f.dur or length / f.speed) * P.LIFT_RIDE_FACTOR + P.WAIT_S
                 net.links.append(Link(a, b, "lift", fi, length, t, t))
     # A nursery green starting at a real lift's station is a way on between lifts, not a nursery slope (known issue
     # 25): its top joins the station whatever its mapped distance from the lift's end.

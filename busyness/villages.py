@@ -121,7 +121,7 @@ def find_villages(net: Network, sectors: Sectors, places: list[Place] | None) ->
             v.cap = sum(c for _, c in v.nodes)
         villages += mine
     # A village is sized by its own lifts out, not by the terrain above it.
-    skiers = sum(net.cap(lift) for lift in net.lifts) / P.LIFTS_PER_HOUR
+    skiers = sum(net.cap(lift) for lift in net.lifts) / P.CAPACITY_PER_SKIER
     access = sum(v.cap for v in villages)
     for v in villages:
         v.skiers = skiers * v.cap / access

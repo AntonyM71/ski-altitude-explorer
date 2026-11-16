@@ -29,7 +29,7 @@ def test_structure_holds_what_the_engine_needs(tmp_path):
     lift = next(link for link in doc["links"] if link["k"] == "lift")
     assert str(lift["lift"]) in doc["lifts"] and doc["lifts"][str(lift["lift"])]["sector"] in (0, 1)
     assert [sec["share"] for sec in doc["sectors"]] == [0.3, 0.3]
-    assert sum(v["skiers"] for v in doc["villages"]) == pytest.approx(8000 / 3.5, abs=1)
+    assert sum(v["skiers"] for v in doc["villages"]) == pytest.approx(8000 / 5.4, abs=1)
     path = write(doc, tmp_path)
     assert path.name == "d1.json" and path.stat().st_size > 0
 

@@ -84,5 +84,14 @@ def test_station_high_above_the_village_is_left_out():
 def test_skiers_shared_by_lifts_out_without_places():
     net = two_valleys()
     vs = find_villages(net, find_sectors(net), None)
-    total = sum(net.cap(e) for e in net.lifts) / 3.5
+    total = sum(net.cap(e) for e in net.lifts) / 5.4
     assert sum(v.skiers for v in vs) == pytest.approx(total)
+
+
+def test_sizing_a_domain():
+    # Lifts carrying 54,000 skiers an hour in all: four lifts of 13,500.
+    net = two_valleys()
+    for e in net.lifts:
+        net.feats[e.fi].cap = 13_500
+    vs = find_villages(net, find_sectors(net), None)
+    assert sum(v.skiers for v in vs) == pytest.approx(10_000)
