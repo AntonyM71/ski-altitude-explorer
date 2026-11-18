@@ -26,6 +26,7 @@ None.
 
 - `busyness-network`: a new requirement, "Link times from measured pace": how long runs and lifts take.
 - `busyness-sectors-villages`: "Skiers live in villages in proportion to their own lifts" changes the domain's total from capacity ÷ 3.5 to capacity ÷ 5.4.
+- `busyness-laps`: "Flat runs are slow" keeps its behaviour by a new mechanism: the speed floor, plus route effort, in place of speeds by grade scaled by gradient.
 
 ## Impact
 
