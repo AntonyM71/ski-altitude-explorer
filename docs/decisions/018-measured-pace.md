@@ -124,7 +124,7 @@ The lifts named in observations, load against capacity and wait in minutes:
 
 ## Open
 
-- **Typical day or peak day for the overlay?** It changes only `CAPACITY_PER_SKIER`, not the approach. To be settled with the project owner before the lapping change re-tunes the population.
+- **Typical day or peak day for the overlay?** Settled 2026-11-21: a typical day, which is what the tracked days are. A peak day would change only `CAPACITY_PER_SKIER`, not the approach.
 
 ## Alternatives considered
 

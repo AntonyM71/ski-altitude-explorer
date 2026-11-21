@@ -25,18 +25,18 @@ A lift's queue SHALL be the skiers waiting at its bottom (busyness-day-simulatio
 - **THEN** its wait is 10 minutes beyond loading
 
 ### Requirement: Queues repel lapping skiers
-A lift's pull at a junction SHALL be divided by its queue factor: 1 + its current wait beyond the fixed loading time ÷ 10 minutes (`QUEUE_TOLERANCE_MIN`).
+A lift's current wait beyond the fixed loading time SHALL count against it in lapping skiers' choice as time does: its appeal SHALL be multiplied by e ^ (−the wait ÷ 20 minutes (`LAP_TAU_MIN`)) (busyness-laps). Where junction pulls apply, a lift's pull SHALL be divided by the same factor's inverse, e ^ (the wait ÷ `LAP_TAU_MIN`).
 
 #### Scenario: Two equal lifts, one with a queue
-- **WHEN** a junction offers two 2,000-an-hour chairlifts, one with a 10-minute queue and one with none
-- **THEN** the one with the queue takes a third of the lifts' share of skiers, and the other two thirds
+- **WHEN** a lapping skier can reach two 2,000-an-hour chairlifts in the same time, one with a 20-minute queue and one with none
+- **THEN** the one with the queue takes 1 / (1 + e), about 27%, and the other the rest
 
 ### Requirement: Queues are seen ahead
-A run's pull SHALL carry the queues of the lifts it leads to, through their pull (busyness-laps). So skiers avoid a run that ends at a long queue before they reach it.
+Lapping skiers SHALL weigh a lift's current queue when they choose it, wherever it is, so they avoid a long queue before they set off towards it. Where junction pulls apply, a run's pull SHALL carry the queues of the lifts it leads to, through their pull.
 
 #### Scenario: Two runs to different lifts
-- **WHEN** a junction offers two equal blue runs, one leading only to a lift with a 10-minute queue and the other only to an equal lift with none
-- **THEN** the run to the queue takes a third of the skiers, and the other two thirds
+- **WHEN** a lapping skier can reach two equal lifts 10 minutes away, one with a 20-minute queue and one with none
+- **THEN** about 27% set off towards the one with the queue, and the rest towards the other
 
 ### Requirement: Queues repel commuters
 A lift's route time for commuters and people going home SHALL include its current wait when their routes are worked out (busyness-day-simulation).

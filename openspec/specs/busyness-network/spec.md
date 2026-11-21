@@ -42,7 +42,7 @@ A piece of run shorter than 1 m (two cuts at one place) SHALL be dropped, and it
 - **THEN** the run continues through that place, with no dead end
 
 ### Requirement: Walking links at lift stations
-A lift's top SHALL link to every run starting within 150 m (`LIFT_TOP_M`) and between 150 m below and 30 m above it. Every run ending within 100 m (`LIFT_BOTTOM_M`) and between 30 m below and 60 m above a lift's bottom SHALL link to it. Each of these walking links SHALL take 30 s (`WALK_S`). A lift's top or bottom SHALL also link to another lift's bottom within 250 m (`LIFT_WALK_M`) and 30 m of height (`LIFT_WALK_RISE_M`), where runs and walks don't already lead from one to the other. These links take their distance ÷ 1 m/s (`WALK_SPEED`), and at least `WALK_S`. No walking link SHALL lead to a lift's top.
+A lift's top SHALL link to every run starting within 150 m (`LIFT_TOP_M`) and between 150 m below and 30 m above it. Every run ending within 100 m (`LIFT_BOTTOM_M`) and between 30 m below and 60 m above a lift's bottom SHALL link to it. Each of these walking links SHALL take 30 s (`WALK_S`). A lift's top or bottom SHALL also link to another lift's bottom within 250 m (`LIFT_WALK_M`) and 30 m of height (`LIFT_WALK_RISE_M`), or within 500 m (`LIFT_LEVEL_WALK_M`) and 10 m of height (`LIFT_LEVEL_RISE_M`), where runs and walks don't already lead from one to the other. These links take their time from "Pace on links between lift stations". No walking link SHALL lead to a lift's top.
 
 #### Scenario: A run starting just below a lift's top
 - **WHEN** a run starts 120 m from a lift's top and 40 m lower
@@ -50,7 +50,7 @@ A lift's top SHALL link to every run starting within 150 m (`LIFT_TOP_M`) and be
 
 #### Scenario: Two lift bottoms a short walk apart
 - **WHEN** two lifts' bottom stations are 184 m apart and 15 m different in height, with no run between them
-- **THEN** skiers can walk between them either way, in about 3 minutes
+- **THEN** skiers can go between them either way
 
 #### Scenario: A lift's top near another lift's bottom
 - **WHEN** a lift's top is 161 m from another lift's bottom and 6 m lower, with no run between them
@@ -61,8 +61,12 @@ A lift's top SHALL link to every run starting within 150 m (`LIFT_TOP_M`) and be
 - **THEN** no walking link is added: skiers ski it
 
 #### Scenario: Lift bottoms too far apart
-- **WHEN** two lifts' bottom stations are 300 m apart
+- **WHEN** two lifts' bottom stations are 300 m apart and 25 m different in height
 - **THEN** they aren't linked
+
+#### Scenario: Level lift bottoms further apart
+- **WHEN** two lifts' bottom stations are 400 m apart and 6 m different in height, with no run between them
+- **THEN** skiers can go between them either way
 
 ### Requirement: Enclosed lifts can be ridden down in the evening
 Gondolas, cable cars, funiculars and mixed lifts SHALL also have a downhill link, taking the ride time plus queueing. It SHALL be usable only on the way home in the evening, never for laps or in the morning.
@@ -108,3 +112,41 @@ Runs and walks from which no lift bottom can be reached, by any links, SHALL be 
 #### Scenario: A run ending far from any lift
 - **WHEN** a run ends 1,500 m from the nearest lift bottom, with nothing leading on
 - **THEN** it and any runs that lead only to it are left out
+
+### Requirement: Link times from measured pace
+A run link SHALL take the greater of 1.5 s per metre of drop (`RUN_S_PER_M`) and its length ÷ 3.3 m/s (`RUN_FLOOR_MS`), short stops included, times its gradient's route effort. A lift link SHALL take its ride time × 1.5 (`LIFT_RIDE_FACTOR`), plus a fixed loading time of 40 s (`WAIT_S`). A run's time SHALL NOT depend on its grade. Walking links keep their own times.
+
+#### Scenario: A steep run and a gentle run with the same drop
+- **WHEN** two runs each drop 300 m, one over 1,000 m of length and one over 1,200 m
+- **THEN** each takes 1.5 s × 300 m = 450 s before route effort, more than 1,000 m or 1,200 m at 3.3 m/s (303 s and 364 s)
+
+#### Scenario: A near-flat run
+- **WHEN** a run drops 20 m over 1,000 m
+- **THEN** it takes 1,000 m ÷ 3.3 m/s, about 303 s, before route effort, not 1.5 s × 20 m
+
+#### Scenario: A red and a blue with the same drop and length
+- **WHEN** a red and a blue each drop 200 m over 1,000 m
+- **THEN** they take the same time
+
+#### Scenario: A lift with a five-minute ride
+- **WHEN** a lift's ride time is 300 s
+- **THEN** its link takes 300 s × 1.5 + 40 s = 490 s
+
+### Requirement: Pace on links between lift stations
+A link from a lift's top or bottom to another lift's bottom SHALL be walked, at its length ÷ 1 m/s (`WALK_SPEED`), where it leads to a gondola, cable car or funicular, whose cabins are boarded with skis off, or climbs more than 10 m (`SKATE_RISE_M`). Otherwise it SHALL be skated or poled along at a near-flat run's pace (busyness-laps, "Flat runs are slow"). Either way it SHALL take at least 30 s (`WALK_S`).
+
+#### Scenario: Skating to a chairlift
+- **WHEN** a link runs 400 m over level snow to a chairlift's bottom
+- **THEN** it takes 400 m ÷ 3.3 m/s × 1.4, about 170 s
+
+#### Scenario: Walking to a gondola
+- **WHEN** the same link leads the other way, to a gondola's bottom
+- **THEN** it takes 400 m ÷ 1 m/s = 400 s
+
+#### Scenario: Uphill to a chairlift
+- **WHEN** a link to a chairlift's bottom is 184 m long and climbs 15 m
+- **THEN** it is walked, in 184 s
+
+#### Scenario: A very short skate
+- **WHEN** a link to a chairlift's bottom is 40 m over level snow
+- **THEN** it takes 30 s

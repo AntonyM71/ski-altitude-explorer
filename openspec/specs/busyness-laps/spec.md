@@ -18,7 +18,7 @@ Each lift SHALL carry up to its capacity: its recorded capacity or, where that's
 - **THEN** it carries 300 an hour, 15% of its capacity
 
 ### Requirement: Skiers split at junctions by pull
-At each junction, skiers SHALL divide between the options in proportion to each option's pull:
+Where junction pulls apply (finding sectors, and lapping skiers at a junction from which no lift can be reached on skis: busyness-day-simulation), skiers SHALL divide between the options in proportion to each option's pull:
 - a lift: its capacity ÷ 800 (`LIFT_PULL`), divided by its queue factor (busyness-queues);
 - a run: the pull of the lifts it leads to, averaged by how many skiers reach each, times how pleasant the way there is: the lower of the run's own weight and the easiest way on beyond it. A run's own weight is its grade's weight (`GRADE_PULL`: green and blue 1.0, red 0.8, black 0.4, ungraded 0.7) × its gradient factor (average under 6% ×0.35, under 10% ×0.7, over 45% ×0.6). A run that leads to no lift takes the domain's typical lift pull;
 - a walking link: as a run of weight 1, or of the near-flat weight (0.35) where it climbs;
@@ -33,11 +33,11 @@ Skiers SHALL keep skiing down until a lift takes them.
 
 #### Scenario: The same lift with a queue
 - **WHEN** the chairlift at hand has a 10-minute queue
-- **THEN** its pull halves to 1.25, and it takes 1.25 / 6.25 of the skiers
+- **THEN** its pull falls to 2.5 ÷ √e, about 1.52, and it takes about 23% of the skiers
 
 #### Scenario: A run that ends at a queue
 - **WHEN** one of the two blue runs leads only to a lift with a 10-minute queue
-- **THEN** that run's pull halves to 1.25
+- **THEN** that run's pull falls to 2.5 ÷ √e, about 1.52
 
 #### Scenario: A bigger lift a short run away
 - **WHEN** a junction offers a 1,600-an-hour chairlift and a short blue run leading only to a 4,000-an-hour chairlift, neither with a queue
@@ -64,15 +64,19 @@ Skiers SHALL keep skiing down until a lift takes them.
 - **THEN** its weight is 0.35 of a normal run of its grade
 
 ### Requirement: Skiers favour higher areas by day
-A lift's pull for lapping skiers SHALL be multiplied by its altitude factor, `ALT_RATIO` ^ (h − 0.5), where h is the height of its bottom station within the domain's range of lift bottoms (0 lowest, 1 highest) and `ALT_RATIO` = 2. Runs SHALL carry the factor through the pull of the lifts they lead to. The factor SHALL NOT apply to routes or to finding sectors.
+A lift's appeal for lapping skiers ("Lapping skiers choose their next lift"), and its pull where junction pulls apply to them, SHALL be multiplied by its altitude factor, `ALT_RATIO` ^ (h − 0.5), where h is the height of its bottom station within the domain's range of lift bottoms (0 lowest, 1 highest) and `ALT_RATIO` = 2. The factor SHALL NOT apply to routes or to finding sectors.
 
 #### Scenario: Two equal lifts at different heights
 - **WHEN** a junction offers two 2,000-an-hour chairlifts, one at the domain's highest lift bottom and one at its lowest
 - **THEN** the higher takes 2 / 3 of the lifts' share of skiers, and the lower 1 / 3
 
 #### Scenario: Two runs to lifts at different heights
-- **WHEN** a junction offers two equal blue runs, one leading only to the domain's highest lift bottom and the other only to its lowest
+- **WHEN** at a junction where junction pulls apply, two equal blue runs lead one only to the domain's highest lift bottom and the other only to its lowest
 - **THEN** the run to the higher lift takes 2 / 3 of the skiers
+
+#### Scenario: Two lifts at different heights, a run away
+- **WHEN** a lapping skier can reach two 2,000-an-hour chairlifts in the same time with no queues, one at the domain's highest lift bottom and one at its lowest
+- **THEN** 2 / 3 of the skiers choose the higher one
 
 #### Scenario: A low resort
 - **WHEN** a domain's lift bottoms range from 600 m to 1,200 m
@@ -103,8 +107,42 @@ A black's grade weight SHALL depend on its committed length: the black skied fro
 - **AND** its end-of-day penalty is the full black one
 
 ### Requirement: Flat runs are slow
-A run's speed SHALL be its grade's typical speed scaled by its average gradient: under 4% ×0.4, under 8% ×0.6, under 12% ×0.85.
+A near-flat run, skated or poled along, SHALL be slow and feel slower. It SHALL take no less than its length ÷ 3.3 m/s (`RUN_FLOOR_MS`), whatever its small drop (busyness-network, "Link times from measured pace"). A run averaging under 6% SHALL also feel 1.4 times as long to routes and lap choices (route effort). So skiers avoid flat runs where they have another way.
 
 #### Scenario: A very flat run
-- **WHEN** a blue run averages 3%
-- **THEN** it is skied at 40% of the blue speed
+- **WHEN** a blue run drops 30 m over 1,000 m, an average of 3%
+- **THEN** it takes 1,000 m ÷ 3.3 m/s × 1.4, about 424 s, not 1.5 s × 30 m = 45 s
+
+#### Scenario: A flat way round and a proper run
+- **WHEN** two runs of 1,000 m lead to the same lift, one averaging 3% and one 20%
+- **THEN** the flat one feels about 424 s and the 20% one about 303 s, so routes and lap choices favour the 20% run
+
+### Requirement: Lapping skiers choose their next lift
+A lapping skier at a junction SHALL choose their next lift among the lifts they consider, dividing in proportion to each lift's appeal: its capacity ÷ 800 (`LIFT_PULL`) × its altitude factor × e ^ (−(the time to get there + its current wait) ÷ 20 minutes (`LAP_TAU_MIN`)). The time to get there SHALL be as the skier's ability group feels it.
+
+#### Scenario: Two equal lifts, one further away
+- **WHEN** a lapping skier can reach two 2,000-an-hour chairlifts at the same height with no queues, one at hand and one 20 minutes away
+- **THEN** e / (1 + e), about 73%, choose the one at hand
+
+#### Scenario: A queue counts like the time to get there
+- **WHEN** the chairlift at hand has a 20-minute queue and the other, 20 minutes away, has none
+- **THEN** each takes half the skiers
+
+#### Scenario: A bigger lift further away
+- **WHEN** a lapping skier can reach a 1,500-an-hour chairlift at hand and a 3,000-an-hour gondola 10 minutes away, at the same height and with no queues
+- **THEN** 1 / (1 + 2 / √e), about 45%, choose the chairlift
+
+#### Scenario: A black on the only way
+- **WHEN** the only way to a lift is a long black
+- **THEN** cautious skiers, for whom the black feels several times as long, rarely choose that lift, and strong skiers choose it nearly as often as if the way were blue
+
+### Requirement: Which lifts a lapping skier considers
+A lapping skier SHALL consider the lifts they can reach on skis (runs and walks only) within 45 minutes (`LAP_MAX_MIN`), at most the 15 (`LAP_K`) most appealing before queues. Nursery lifts SHALL NOT be considered. Where no lift can be considered, lapping skiers SHALL divide by junction pulls.
+
+#### Scenario: A lift only reachable by another lift
+- **WHEN** a lift can only be reached by riding another lift first
+- **THEN** a lapping skier doesn't consider it until they are where they can ski to it
+
+#### Scenario: No lift within reach on skis
+- **WHEN** no lift can be reached on skis from a junction
+- **THEN** lapping skiers there divide by junction pulls

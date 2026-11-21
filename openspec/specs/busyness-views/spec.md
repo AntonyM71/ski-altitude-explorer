@@ -35,7 +35,7 @@ The model SHALL produce a morning rush per hour: each link's traffic averaged ov
 - **THEN** its lifts carry them, up to capacity, with a queue for the rest
 
 ### Requirement: Evening rush view
-The model SHALL produce an evening rush per hour: each link's traffic averaged over 15:00–16:30 of the simulated day (`HOME_H`, `EVENING_TO_H`), as everyone heads home from wherever they are.
+The model SHALL produce an evening rush per hour: each link's traffic averaged over 15:00–17:00 of the simulated day (`HOME_H`, `EVENING_VIEW_TO_H`), as skiers head home in time for their home-by times (busyness-day-simulation).
 
 #### Scenario: A run busy only at the end of the day
 - **WHEN** a run is the way home for a village but rarely lapped
