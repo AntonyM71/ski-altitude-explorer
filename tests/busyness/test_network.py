@@ -161,8 +161,41 @@ def test_no_walk_where_a_run_already_joins_them():
 
 
 def test_lift_bottoms_too_far_apart_are_not_joined():
-    net = build([lift("a", (0, 0, 1800), (0, 1200, 2300)), lift("b", (300, 0, 1800), (300, 1200, 2300))])
+    net = build([lift("a", (0, 0, 1800), (0, 1200, 2300)), lift("b", (300, 0, 1825), (300, 1200, 2300))])
     assert station_walks_of(net) == []
+
+
+def test_level_lift_bottoms_further_apart_are_joined():
+    net = build([lift("a", (0, 0, 1800), (0, 1200, 2300)), lift("b", (400, 0, 1806), (400, 1200, 2300))])
+    a, b = bottom(net, "a"), bottom(net, "b")
+    assert sorted(station_walks_of(net)) == sorted([(a, b), (b, a)])
+
+
+def walk_time(net, a, b):
+    (e,) = [e for e in net.out_links[a] if e.kind == "walk" and e.b == b]
+    return e.t
+
+
+def test_skating_to_a_chairlift_and_walking_to_a_gondola():
+    net = build([lift("chair", (0, 0, 1800), (0, 1200, 2300)),
+                 lift("gondola", (400, 0, 1800), (400, 1200, 2300), type="gondola")])
+    chair, gondola = bottom(net, "chair"), bottom(net, "gondola")
+    assert abs(walk_time(net, gondola, chair) - 400 / 3.3 * 1.4) < 1  # about 170 s
+    assert abs(walk_time(net, chair, gondola) - 400) < 1
+
+
+def test_uphill_to_a_chairlift_is_walked():
+    net = build([lift("a", (0, 0, 1795), (0, 1500, 2300)), lift("b", (184, 0, 1810), (184, 1500, 2600))])
+    assert abs(walk_time(net, bottom(net, "a"), bottom(net, "b")) - 184) < 1
+    assert walk_time(net, bottom(net, "b"), bottom(net, "a")) < 184 / 3.3 * 1.4 + 1  # skated back down
+
+
+def test_a_very_short_skate_takes_30_s():
+    from busyness.network import station_link_time
+
+    assert station_link_time(40, 0, {"chair_lift"}) == 30
+    assert station_link_time(40, 0, {"chair_lift", "gondola"}) == 30
+    assert station_link_time(400, 0, {"mixed_lift"}) < 200  # mixed lifts count as chairs
 
 
 def test_a_walk_to_a_nearby_lift_pulls_like_that_lift():

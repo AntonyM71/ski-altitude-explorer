@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 // Maps of the busyness overlay before and after an engine change, side by side, as the site draws them: runs by band
 // within the domain, lifts by load band, labelled where they queue. Writes one HTML file; hover for values.
-//   node busyness-engine/bin/mapdiff.mjs [--base dir] [--out data/mapdiff.html] [--set KEY=VALUE,...] [domain names...]
+//   node busyness-engine/bin/mapdiff.mjs [--base dir] [--base-domains dir] [--out data/mapdiff.html] [--set KEY=VALUE,...]
+//     [domain names...]
 // --base is a copy of busyness-engine/src to compare against; without it, the last commit's engine is exported from
-// git. --set overrides params.json values for "after", to trial a setting. With no names, the four test domains
+// git. --base-domains takes "before"'s structure files from another folder (for a structure change), with this
+// engine for both. --set overrides params.json values for "after", to trial a setting. With no names, the four test domains
 // (tests/fixtures/busyness/domains/).
 import { readFileSync, readdirSync, writeFileSync, mkdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -19,7 +21,9 @@ const opt = (name) => {
 };
 const out = opt("--out") || join(ROOT, "data", "mapdiff.html");
 const set = Object.fromEntries((opt("--set") || "").split(",").filter(Boolean).map((kv) => [kv.split("=")[0], Number(kv.split("=")[1])]));
+const baseDomains = opt("--base-domains");
 let base = opt("--base");
+if (baseDomains && !base) base = join(ROOT, "busyness-engine", "src");
 let cleanup = null;
 if (!base) {
   const dir = join(tmpdir(), `mapdiff-${process.pid}`);
@@ -105,14 +109,17 @@ function changes(s, geo, a, b, view) {
 const sections = [];
 for (const s of chosen) {
   const geo = JSON.parse(readFileSync(join(ROOT, "data", "runs", `${s.domain.id}.json`), "utf8"));
-  const run = (e) => {
-    const r = e.run(s, e.P);
-    return { runs: r.bands.runs, lifts: e.liftsForSite(s, r) };
+  const sb = baseDomains
+    ? readdirSync(baseDomains).map((f) => JSON.parse(readFileSync(join(baseDomains, f), "utf8"))).find((x) => x.domain.name === s.domain.name)
+    : s;
+  const run = (e, st) => {
+    const r = e.run(st, e.P);
+    return { runs: r.bands.runs, lifts: e.liftsForSite(st, r) };
   };
-  const a = run(before), b = run(after);
+  const a = run(before, sb), b = run(after, s);
   console.log(`${s.domain.name}: rendered`);
   const W = 640;
-  const views = VIEWS.map(([v, label]) => `<h3>${label}</h3><div class="pair"><div><p>Before (${commit})</p>${panel(s, geo, a, v, W)}</div><div><p>After (working copy${setText ? `, ${setText}` : ""})</p>${panel(s, geo, b, v, W)}</div><div class="ch"><p>Biggest lift changes</p><ul>${changes(s, geo, a, b, v)}</ul></div></div>`).join("");
+  const views = VIEWS.map(([v, label]) => `<h3>${label}</h3><div class="pair"><div><p>Before (${baseDomains ? "earlier structure files" : commit})</p>${panel(s, geo, a, v, W)}</div><div><p>After (working copy${setText ? `, ${setText}` : ""})</p>${panel(s, geo, b, v, W)}</div><div class="ch"><p>Biggest lift changes</p><ul>${changes(s, geo, a, b, v)}</ul></div></div>`).join("");
   sections.push(`<section><h2>${esc(s.domain.name)}</h2>${views}</section>`);
 }
 

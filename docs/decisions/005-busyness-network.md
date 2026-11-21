@@ -21,12 +21,43 @@ OpenStreetMap draws runs and lifts as separate lines. They rarely share points a
 - **Lifts join only at their ends,** so a run passing under a lift doesn't connect to it.
 - **Lift stations are big.** A lift's end joins any run passing within 100 m (`LIFT_STATION_M`).
 - **Walking links.** A lift's top links to every run starting within 150 m (`LIFT_TOP_M`). Every run ending within 100 m (`LIFT_BOTTOM_M`) links to its bottom. Each of these walking links takes 30 s.
-- **Walks between lift stations** (OpenSpec change `lift-bottom-walks`). A lift's top or bottom also links to another lift's bottom within 250 m (`LIFT_WALK_M`) and 30 m of height (`LIFT_WALK_RISE_M`), but only where runs and walks don't already lead there. These walks take their distance ÷ 1 m/s (`WALK_SPEED`).
+- **Walks between lift stations** (OpenSpec change `lift-bottom-walks`). A lift's top or bottom also links to another lift's bottom within 250 m (`LIFT_WALK_M`) and 30 m of height (`LIFT_WALK_RISE_M`), but only where runs and walks don't already lead there. These walks took their distance ÷ 1 m/s (`WALK_SPEED`); since `station-links`, their pace depends on where they lead (below).
   - **Why:** at La Daille, the gondola and the Funival start 184 m apart, but nothing joined them, so everyone heading up was sent to the gondola.
   - **Why only gaps:** where a run already joins two lifts, as the run from Roc 1's top to Roc 2's bottom does, a walk beside it would draw skiers off the run.
   - **Never to a lift's top:** you'd walk from Tommeuses' bottom to Mont Blanc's, but not up to the top of Daille.
   - **Pull:** a walk is as attractive as the best run or lift it leads to.
   - **Effect:** across the four test domains, it added 40 walks, mostly at village lift hubs (Soldeu, El Tarter, Pas de la Casa, Les Menuires, Brévières). Val d'Isère's sectors regrouped, because of the walk pull rule rather than the new walks; the project owner accepted the new grouping.
+- **Level lift bottoms, and the pace on station links** (OpenSpec change `station-links`, 2026-11-20; `MODEL_VERSION` 6).
+  - **Level rule:** a lift's top or bottom also links to another lift's bottom within 500 m (`LIFT_LEVEL_WALK_M`) where the two are within 10 m of height (`LIFT_LEVEL_RISE_M`), and nothing already joins them. The 250 m / 30 m rule stays for stations at different heights.
+  - **Pace:** a station link is walked at 1 m/s where it climbs more than 10 m (`SKATE_RISE_M`), or where every lift starting at its end is boarded with skis off (gondola, cable car, funicular, railway: `WALKED_TO`). Otherwise it's skated or poled at a near-flat run's pace, length ÷ 3.3 m/s (`RUN_FLOOR_MS`) × 1.4, about 8.5 km/h. Either way, at least 30 s. Mixed lifts count as chairs.
+  - **Why:** Aravet's and Casse du Bœuf's bottoms are 406 m apart and 3 m in height, and skiers go between them, but nothing joined them (known issue 19). On the flat, skiers skate or pole rather than walk, except to cabins they board with skis off ([observations](../observations.md)).
+  - **A cabin and a chair at one bottom:** the link is skated, since skiers can skate to the chair. So Casse du Bœuf to Aravet's bottom, where the Mickey drag also starts, is skated in 172 s. Walking whenever any cabin lift starts there is the alternative, if this misjudges.
+  - **Owner review:** the rule adds 26 links in the four test domains, all confirmed by the project owner. Times are skated unless marked walked:
+    - **Serre Chevalier:** Aravet and Mickey ↔ Casse du Bœuf, 406 m, 172 s each way.
+    - **Tignes–Val d'Isère:**
+      - Rosset ↔ Tovière, Palafour and Almes, 254 m;
+      - Grand Huit ↔ Merles and Replat, 255 m;
+      - the Solaise, Olympique and Bellevarde base → the Savonnette T-bars, 262 m;
+      - Val Claret's Bollin, Lanches and Perce-Neige base → Tufs, 280 m;
+      - the Village and Savonnette tops → Legettaz, 382 m.
+    - **Les Trois Vallées:**
+      - the Pas du Lac, Plattières and Combes base → an unnamed funicular, 259 m, walked 259 s (110 s back, skated);
+      - Petit Moriond's cable car → Ariondaz, Mickey and Belvédère, 420 m, 178 s (back walked, 420 s);
+      - Olympe 3's top → Saulire Express, Rhodos, Tougnète and Legends, 355 m;
+      - Preyerand's top → Menuires and Roc 1, 269 m, and → Jardin d'Enfants, 461 m;
+      - an unnamed top → the Sources and Rocher de l'Ombre platters, 255 m;
+      - Plans' top and Doron's top → magic carpets, 397 and 410 m.
+    - **Grandvalira:**
+      - TK Moreto's top → Les Antenes, 428 m;
+      - an unnamed top → Pic Blanc, Cubil and Coma Blanca, 341 m;
+      - five links of 266–467 m to nursery tows (Solana, Escola, Riberal twice, Bassots).
+  - **Effect** (day load ÷ capacity and wait, before → after, with committed laps):
+    - Aravet 0.14× → 0.28× and Casse du Bœuf 0.24× → 0.34×, both with no queue. Why both rise hasn't been tested.
+    - Daille 0.48× → 0.35×, and the Funival 0.33× → 0.29×.
+    - Longest day waits are slightly shorter: Tignes–Val d'Isère 6.5 → 4.9 minutes, Les Trois Vallées 6.0 → 5.6, Grandvalira 4.8 → 4.1.
+    - The track figures move by 1 point at most (019).
+    - Les Trois Vallées runs in 15.3 s, against 14.5 s.
+    - Maps: `node busyness-engine/bin/mapdiff.mjs --base-domains <earlier structure files>`.
 - **Riding down.** Gondolas, cable cars, funiculars and mixed lifts also get a downhill link, ride time plus queue, that can only be used on the way home in the evening (009, 010). Lapping skiers and morning trips never use it, and it carries at most the lift's capacity. Observed: at the end of the day a share of people ride Prorel, Solaise or the Olympique down rather than ski hard, low or icy runs home.
 - **Nursery areas are links only.** Nursery lifts are magic carpets and rope tows, plus drag lifts shorter than 300 m. Nursery slopes are green runs under 400 m long that end within 100 m of a nursery lift's bottom, unless they start at another lift's station: those are ways on between lifts (added 2026-11-03, see below). They stay in the network so commuters and people going home can pass through them. But they're left to ski school: lapping skiers ignore them (006), and they don't count as village lifts or morning departures (008).
 

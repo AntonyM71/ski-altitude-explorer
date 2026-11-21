@@ -17,7 +17,7 @@ MIN_KM = 30  # piste km a top-level domain needs...
 MIN_LIFTS = 5  # ...and lifts that aren't nursery lifts
 
 # The structure format. Bump when structure code changes what it writes, so every domain is rebuilt.
-MODEL_VERSION = 5
+MODEL_VERSION = 6
 
 # Network (005)
 SNAP_M = 40  # line ends this close join into one junction
@@ -27,7 +27,11 @@ LIFT_BOTTOM_M = 100  # runs ending this close link to a lift's bottom
 WALK_S = 30  # time for a walking link
 LIFT_WALK_M = 250  # a lift's top or bottom walks to another lift's bottom this close...
 LIFT_WALK_RISE_M = 30  # ...and within this much height, where no run or walk already leads there
+LIFT_LEVEL_WALK_M = 500  # ...or this close where level: within LIFT_LEVEL_RISE_M of height (flat valley bases, hubs)
+LIFT_LEVEL_RISE_M = 10
 WALK_SPEED = 1.0  # m/s for those longer walks, in ski boots with skis (at least WALK_S)
+SKATE_RISE_M = 10  # a station link climbing more than this is walked; one to a chair or drag otherwise skated
+WALKED_TO = {"gondola", "cable_car", "funicular", "railway"}  # boarded with skis off: links to them are walked
 DEAD_END_WALK_M = 1000  # a junction with no way on walks to the nearest lift bottom this close (a backup for map gaps)
 DOWNLOAD_LIFTS = {"gondola", "cable_car", "funicular", "mixed_lift"}  # can be ridden down in the evening
 

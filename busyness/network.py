@@ -185,14 +185,25 @@ def station_walks(net: Network, walks: list[Link]) -> list[Link]:
         for b in sorted(bottoms):
             if b == s or bottoms[b] <= at[s]:  # only to another lift's bottom, never back onto its own
                 continue
-            if net.dist(s, b) > P.LIFT_WALK_M or abs(net.z[b] - net.z[s]) > P.LIFT_WALK_RISE_M:
+            d, rise = net.dist(s, b), net.z[b] - net.z[s]
+            near = d <= P.LIFT_WALK_M and abs(rise) <= P.LIFT_WALK_RISE_M
+            level = d <= P.LIFT_LEVEL_WALK_M and abs(rise) <= P.LIFT_LEVEL_RISE_M
+            if not (near or level):
                 continue
             if s not in reached:
                 reached[s] = reach(s)
             if b not in reached[s]:
-                t = max(P.WALK_S, net.dist(s, b) / P.WALK_SPEED)
-                out.append(Link(s, b, "walk", None, net.dist(s, b), t, t))
+                t = station_link_time(d, rise, {net.feats[fi].type for fi in bottoms[b]})
+                out.append(Link(s, b, "walk", None, d, t, t))
     return out
+
+
+def station_link_time(d: float, rise: float, types: set[str]) -> float:
+    """Pace on a link between lift stations (busyness-network): walked to lifts boarded with skis off, or uphill;
+    otherwise skated or poled at a near-flat run's pace. Mixed lifts count as chairs. ponytail: walked only if every
+    lift starting there is boarded with skis off; with a chair there too, skiers can skate to it."""
+    walked = types <= P.WALKED_TO or rise > P.SKATE_RISE_M
+    return max(P.WALK_S, d / P.WALK_SPEED if walked else d / P.RUN_FLOOR_MS * P.route_effort(0))
 
 
 def dead_end_walks(net: Network, links: list[Link]) -> list[Link]:
