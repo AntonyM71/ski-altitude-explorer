@@ -52,7 +52,7 @@ test("a lift beside an overfull one gains skiers as the queue grows", () => {
   const s = { z: [2500, 1600, 1500], links: [lift(1, 0, 600, 0), lift(2, 0, 1500, 1), run(0, 1), run(0, 2, 300, 1, 0.03)],
     lifts: { 0: { sector: 0 }, 1: { sector: 0 } }, sectors: [{ share: 0 }], villages: [village([[2, 1500]], 600)] };
   const queues = sim(s).r;
-  const blind = sim(s, { params: { QUEUE_TOLERANCE_MIN: 1e9 } }).r;
+  const blind = sim(s, { params: { LAP_TAU_MIN: 1e9 } }).r;
   assert.ok(queues.waits.day[0] > 60, "the small lift queues");
   assert.ok(queues.arrivals.day[1] > blind.arrivals.day[1] * 1.05,
     `the big lift gets ${Math.round(queues.arrivals.day[1])} with queues seen, ${Math.round(blind.arrivals.day[1])} without`);
@@ -84,24 +84,26 @@ test("everyone is home by the end of the evening", () => {
   assert.ok(r.report.notHome < 0.01, `${(100 * r.report.notHome).toFixed(1)}% not home`);
 });
 
-test("a ride down over capacity queues at its top", () => {
-  // A gondola from the village (1) to the top (0), a 100-an-hour ride down, and a long slow black home.
+test("a ride down over capacity queues at its top at closing", () => {
+  // A gondola from the village (1) to the top (0), a 100-an-hour ride down, and a long slow black home. Nobody's
+  // home-by time comes before closing, so all head home at 16:30; the evening view covers 16:30-17:30.
   const s = { z: [2500, 1500], links: [lift(1, 0, 2000, 0, 400), { a: 0, b: 1, k: "download", len: 1000, rt: 400, cap: 100, lift: 0 },
     run(0, 1, 3000, 3, 0.3, { cm: 2000 })], lifts: { 0: { sector: 0 } }, sectors: [{ share: 0 }],
     villages: [village([[1, 2000]], 1000)] };
-  const { r } = sim(s);
+  const { r } = sim(s, { params: { HOME_BY_MEAN_H: 20, HOME_H: 16.5, EVENING_VIEW_TO_H: 17.5 } });
   assert.ok(r.waits.evening[1] > 60, `the ride down's queue averages ${Math.round(r.waits.evening[1])} s`);
   assert.ok(r.views.evening[1] <= 100 + 1e-6, "it carries no more than its capacity down");
 });
 
 test("a settled day lists no links; a trap is listed", () => {
   assert.deepEqual(sim(loop()).r.report.unsettled, []);
-  // From X's top (0), a run back to the village (3) and a near-flat black into a loop (T, 2 → 1) with no way out.
-  const s = { z: [2500, 2400, 1800, 1500],
-    links: [lift(3, 0, 2000, 0, 600), run(0, 3), run(0, 2, 300, 3, 0.03, { cm: 2000 }), lift(2, 1, 2000, 1, 600), run(1, 2)],
-    lifts: { 0: { sector: 0 }, 1: { sector: 0 } }, sectors: [{ share: 0 }], villages: [village([[3, 2000]], 1000)] };
+  // From X's top (0), a run back to the village (2) and a long near-flat black down into a loop (T, 3 → 1) with no
+  // way out. Few choose the black on any lap, so the loop fills through the day.
+  const s = { z: [2500, 2000, 1500, 1400],
+    links: [lift(2, 0, 2000, 0, 600), run(0, 2), run(0, 3, 1200, 3, 0.03, { cm: 2000 }), lift(3, 1, 2000, 1, 600), run(1, 3)],
+    lifts: { 0: { sector: 0 }, 1: { sector: 0 } }, sectors: [{ share: 0 }], villages: [village([[2, 2000]], 400)] };
   const { unsettled } = sim(s).r.report;
-  assert.ok(unsettled.some((u) => u.link === 0), "the lift out of the village carries less and less");
+  assert.ok(unsettled.some((u) => u.link === 3), "the trap's lift carries more and more");
 });
 
 test("the views follow the windows' settings", () => {

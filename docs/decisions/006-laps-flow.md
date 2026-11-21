@@ -4,6 +4,8 @@
 
 > **Since [017](017-day-simulation.md):** skiers no longer start from each lift's top at a fixed share of its capacity. They come off a lift only after riding it. A run now pulls like the lifts it leads to, times the easiest way on, and nursery areas are a last resort. The choice at junctions below still holds.
 
+> **Since [019](019-committed-laps.md):** lapping skiers no longer choose at every junction. They pick their next lift among those they can reach on skis, by capacity, altitude and the time to get there plus its queue, then ski there. Junction pulls below remain for finding sectors, and for lapping skiers at a junction from which no lift can be reached on skis. A lift's queue now divides its pull by e ^ (wait ÷ 20 minutes), not 1 + wait ÷ 10 minutes.
+
 **Code:** [busyness/](../../busyness/) (structure: network, villages, sectors) and [busyness-engine/](../../busyness-engine/) (behaviour: laps, commuting, views); see [012](012-busyness-production-architecture.md)
 
 ## Context

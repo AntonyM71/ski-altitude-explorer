@@ -2,6 +2,8 @@
 
 **Status:** Proposed (OpenSpec change `day-simulation`): accepted once the overlay is deployed
 
+> **Since [019](019-committed-laps.md):** nobody turns for home at 15:00. From 12:00, each skier heads home at a lap choice once their route home no longer fits their home-by time (normal across skiers: 15:45, standard deviation 30 minutes). Lifts close at 16:30, when everyone still out heads home. The day runs to 17:30, and the evening view covers 15:00–17:00. Lapping skiers commit to their next lift instead of choosing at every junction.
+
 **Code:**
 - [busyness-engine/src/simulate.js](../../busyness-engine/src/simulate.js): the simulated day.
 - [busyness-engine/src/laps.js](../../busyness-engine/src/laps.js) (`pulls`): how lapping skiers choose at junctions.

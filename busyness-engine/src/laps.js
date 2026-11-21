@@ -21,9 +21,15 @@ export function gradientPull(g, rule) {
 }
 
 /**
+ * A lift's appeal to a lapping skier (busyness-laps, busyness-queues): base (capacity ÷ LIFT_PULL × altitude factor)
+ * × e ^ (−seconds ÷ LAP_TAU_MIN), seconds being the time to get there as the skier feels it plus the lift's wait.
+ */
+export const lapAppeal = (base, seconds, P) => base * Math.exp(-seconds / 60 / P.LAP_TAU_MIN);
+
+/**
  * Each link's pull at the junction it leaves (busyness-laps).
- * - A lift pulls by its capacity ÷ LIFT_PULL, divided by its queue factor, 1 + its wait beyond loading ÷
- *   QUEUE_TOLERANCE_MIN (busyness-queues); with `altitude` (lapping skiers), times ALT_RATIO ^ (h − 0.5), h being how
+ * - A lift pulls by its capacity ÷ LIFT_PULL, divided by its queue factor, e ^ (its wait beyond loading ÷
+ *   LAP_TAU_MIN): a queue counts like time (busyness-queues); with `altitude` (lapping skiers), times ALT_RATIO ^ (h − 0.5), h being how
  *   high its bottom station sits in the domain's range of lift bottoms.
  * - A run pulls like the lifts it leads to, at full weight, times how pleasant the way there is: the lower of its own
  *   attractiveness (grade and gradient) and the easiest way on beyond it. A lift a short run away counts as fully as one
@@ -41,7 +47,7 @@ export function pulls(net, P, wait = null, { altitude = false } = {}) {
   const lo = Math.min(...bottoms);
   const span = Math.max(...bottoms) - lo || 1;
   const height = (i) => (altitude ? P.ALT_RATIO ** ((z[L[i].a] - lo) / span - 0.5) : 1);
-  const queue = (i) => 1 + (wait ? wait[i] : 0) / 60 / P.QUEUE_TOLERANCE_MIN;
+  const queue = (i) => Math.exp((wait ? wait[i] : 0) / 60 / P.LAP_TAU_MIN);
   // How pleasant a link is to take on the way to a lift, 0..1. ponytail: any climb counts as uphill; a small
   // threshold if skating over a bump matters.
   const ease = (l) =>

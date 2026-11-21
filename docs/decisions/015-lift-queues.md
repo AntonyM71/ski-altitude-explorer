@@ -2,6 +2,8 @@
 
 **Status:** Proposed (OpenSpec change `lift-queues`): accepted once the overlay is deployed
 
+> **Since [019](019-committed-laps.md):** queues repel through time. A minute queueing counts as a minute getting there, so a lift's appeal to lapping skiers is multiplied by e ^ (−wait ÷ 20 minutes, `LAP_TAU_MIN`), and a junction pull is divided by e ^ (wait ÷ `LAP_TAU_MIN`). `QUEUE_TOLERANCE_MIN` is removed. Lapping skiers see a lift's queue when they choose it, wherever it is.
+
 > **Since [017](017-day-simulation.md):** a queue is the skiers actually waiting at a lift's bottom in the simulated day, and its wait is the queue ÷ capacity. The day-wait iteration and the rush-wait formula below are replaced. Queues still repel skiers at the lift and ahead, as decided here.
 
 **Code:**

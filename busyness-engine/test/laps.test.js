@@ -22,19 +22,20 @@ test("a big lift beside two runs to equal lifts: each run pulls as much as the l
   assert.ok(near(pull[1], 2.5) && near(pull[2], 2.5), `runs pull ${pull[1]}, ${pull[2]}`);
 });
 
-test("the lift at hand with a 10-minute queue pulls 1.25 and takes 1.25 / 6.25", () => {
+test("the lift at hand with a 10-minute queue pulls 2.5 / √e, about 1.52, and takes about 23%", () => {
   const wait = new Float64Array(6);
   wait[0] = 600;
   const pull = pulls(bigLiftBesideTwoRuns(), P, wait);
-  assert.equal(pull[0], 1.25);
-  assert.ok(near(pull[0] / (pull[0] + pull[1] + pull[2]), 1.25 / 6.25));
+  const q = 2.5 / Math.exp(0.5);
+  assert.ok(near(pull[0], q), `lift pulls ${pull[0]}`);
+  assert.ok(near(pull[0] / (pull[0] + pull[1] + pull[2]), q / (q + 5)));
 });
 
-test("a run that ends at a 10-minute queue pulls half as much: 1.25", () => {
+test("a run that ends at a 10-minute queue pulls 2.5 / √e, about 1.52", () => {
   const wait = new Float64Array(6);
   wait[3] = 600;
   const pull = pulls(bigLiftBesideTwoRuns(), P, wait);
-  assert.ok(near(pull[1], 1.25), `run pulls ${pull[1]}`);
+  assert.ok(near(pull[1], 2.5 / Math.exp(0.5)), `run pulls ${pull[1]}`);
   assert.ok(near(pull[2], 2.5));
 });
 

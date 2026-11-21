@@ -51,11 +51,11 @@ Skiers SHALL keep skiing down until a lift takes them.
 
 #### Scenario: The same lift with a queue
 - **WHEN** the chairlift at hand has a 10-minute queue
-- **THEN** its pull halves to 1.25, and it takes 1.25 / 6.25 of the skiers
+- **THEN** its pull falls to 2.5 ÷ √e, about 1.52, and it takes about 23% of the skiers
 
 #### Scenario: A run that ends at a queue
 - **WHEN** one of the two blue runs leads only to a lift with a 10-minute queue
-- **THEN** that run's pull halves to 1.25
+- **THEN** that run's pull falls to 2.5 ÷ √e, about 1.52
 
 #### Scenario: A bigger lift a short run away
 - **WHEN** a junction offers a 1,600-an-hour chairlift and a short blue run leading only to a 4,000-an-hour chairlift, neither with a queue
