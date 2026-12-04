@@ -97,6 +97,12 @@ Some regressed: Lac de la Chambre, Lac at Tignes, Pelvoux, the Funitel 3 Vallée
 
 - **Removed:** the fixed lift-top releases (`lapSources`), the day-wait iteration (`dayWaits`), the rush-wait formula (`rushWaits`), `RAMP`, `DAY_HOURS`, `PEAK_HOURS`, `QUEUE_PASSES` and the ride-down passes (`DOWNLOAD_PASSES`).
 - **The overlay's format is unchanged.** Lifts now also report demand (skiers arriving ÷ capacity) per view.
-- **Run time:** Les Trois Vallées takes 13–18 s in Node, too slow for the browser. That's a later change.
+- **Run time:** Les Trois Vallées took 13–18 s in Node, too slow for the browser.
+  - **Since 2026-12-04:** about 10 s in one thread and 4.9 s across workers (12 threads), with identical results.
+  - **Reroutes:** `runParallel` and `search-pool.js` split each reroute's route searches across workers by destination; the overlay's worker starts them itself.
+  - **Route times:** the random factors are drawn once per run, and route times are kept between reroutes, with only lift waits redone.
+  - **Merged requests:** from 12:00 to 15:00, the sector and home reroutes go in one request, with the waits refreshed first.
+  - **What's left:** the main thread's minute-by-minute loop, about 4.4 s.
+  - **Tried and dropped:** reusing unchanged route trees, which reused only 15–20% of them, and a GPU. WebGPU's 32-bit floats would change the results, and Node has no WebGPU for the tests.
 - **Runs looping within a station** (formerly known issue 26) carry no traffic: lapping skiers don't take them, and no quickest route uses them.
 - **Rendering:** every change is now rendered before and after with `node busyness-engine/bin/mapdiff.mjs`.

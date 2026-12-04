@@ -14,10 +14,11 @@ import { byGrade } from "./laps.js";
  * @param {boolean} [opts.evening]
  * @param {Float64Array} [opts.downPenalty]  per link: how much slower an overfull ride down feels
  * @param {Float64Array} [opts.wait]  per link: a lift's wait beyond loading, in seconds, in the view being routed
+ * @param {Float64Array} [opts.noise]  per link: the random factors noiseFactors gives, instead of rnd
  * @returns {Float64Array}
  */
 export function routeTimes(net, P, { feel, laps, rnd = null, ability = null, evening = false, downPenalty = null,
-  wait = null }) {
+  wait = null, noise = null }) {
   const { L } = net;
   const times = new Float64Array(L.length);
   for (let i = 0; i < L.length; i++) {
@@ -40,7 +41,18 @@ export function routeTimes(net, P, { feel, laps, rnd = null, ability = null, eve
         if (l.g === 0) t *= P.EASY_PACE[ability];
       }
     }
-    times[i] = rnd ? t * Math.exp(rnd() * P.NOISE) : t;
+    times[i] = noise ? t * noise[i] : rnd ? t * Math.exp(rnd() * P.NOISE) : t;
   }
   return times;
+}
+
+/**
+ * The random factors routeTimes would apply with rnd, drawn in the same order, so that one draw of them can be reused
+ * (routeTimes with noise gives the same times). Links that draw nothing get 1.
+ */
+export function noiseFactors(net, P, rnd, evening) {
+  const { L } = net;
+  const f = new Float64Array(L.length).fill(1);
+  for (let i = 0; i < L.length; i++) if (evening || L[i].k !== "download") f[i] = Math.exp(rnd() * P.NOISE);
+  return f;
 }

@@ -5,7 +5,7 @@
 // home-by time comes within reach; lifts close at CLOSE_H. The views are averages over windows of the day.
 import { routes } from "./graph.js";
 import { lapAppeal, pulls } from "./laps.js";
-import { routeTimes } from "./routing.js";
+import { routeTimes, noiseFactors } from "./routing.js";
 import { gaussian } from "./random.js";
 
 const EPS = 1e-9;
@@ -44,7 +44,84 @@ const normalCdf = (z) => {
  *   hour for each window (day, morning, evening): skiers entering a run or walk, or boarding a lift; the same for
  *   commuters and skiers heading home; skiers arriving at a lift; its average wait beyond loading, in seconds
  */
-export function simulate(net, P, { demand, ends, onStep = null }) {
+export function simulate(net, P, opts) {
+  return drive(simulateSteps(net, P, opts), searchHere);
+}
+
+/**
+ * The routes of one reroute: to each destination, per link, the share of routes that take it from its start, blended
+ * over abilities (by share) and draws (evenly). Each draw's times are varied by the same random factors at every
+ * reroute (noiseFor). The simulation yields these requests so that they can be answered in this thread or across
+ * workers, split by destination (search-pool.js), with the same result.
+ * @param {{net: object, P: object, dests: number[][], evening: boolean[], wait: Float64Array, laps: Float64Array}} req
+ *   evening: per destination, whether its routes are at the evening pace (going home)
+ * @returns {Float64Array[]}  per destination, per link
+ */
+export function searchHere({ net, P, dests, evening, wait, laps }) {
+  const { N, L } = net;
+  const used = dests.map(() => new Float64Array(L.length));
+  for (const pace of [false, true]) {
+    if (!evening.includes(pace)) continue;
+    const all = timesFor(net, P, pace, laps, wait);
+    let j = 0;
+    for (let draw = 0; draw < P.DRAWS; draw++) {
+      for (const { share } of Object.values(P.ABILITIES)) {
+        const times = all[j++];
+        dests.forEach((d, k) => {
+          if (evening[k] !== pace) return;
+          const { prev } = routes(net, d, times, true);
+          for (let n = 0; n < N; n++) if (prev[n] >= 0) used[k][prev[n]] += share / P.DRAWS;
+        });
+      }
+    }
+  }
+  return used;
+}
+
+/** The random factors for each draw and ability's route times, drawn once per network and pace from P.SEED. */
+const noiseFor = (net, P, evening) => {
+  net._noise ||= new Map();
+  if (!net._noise.has(evening)) {
+    const rnd = gaussian(P.SEED);
+    net._noise.set(evening, Array.from({ length: P.DRAWS * Object.keys(P.ABILITIES).length }, () => noiseFactors(net, P, rnd, evening)));
+  }
+  return net._noise.get(evening);
+};
+
+/**
+ * Each draw and ability's route times (routeTimes with noiseFor), kept per network and pace between reroutes. Only
+ * lifts' times change with their waits, so while laps is unchanged only they are redone, as routeTimes does them.
+ */
+const timesFor = (net, P, evening, laps, wait) => {
+  const { L } = net;
+  net._times ||= new Map();
+  const noise = noiseFor(net, P, evening);
+  const kept = net._times.get(evening);
+  if (kept && kept.laps.every((x, i) => x === laps[i])) {
+    kept.all.forEach((times, j) => {
+      for (const i of kept.lifts) times[i] = (L[i].rt + wait[i]) * noise[j][i];
+    });
+    return kept.all;
+  }
+  const all = [];
+  for (let draw = 0; draw < P.DRAWS; draw++) {
+    for (const [ability, { feel }] of Object.entries(P.ABILITIES)) {
+      all.push(routeTimes(net, P, { feel, laps, noise: noise[all.length], ability, evening, wait }));
+    }
+  }
+  const lifts = [];
+  L.forEach((l, i) => { if (l.k === "lift") lifts.push(i); });
+  net._times.set(evening, { laps: Float64Array.from(laps), all, lifts });
+  return all;
+};
+
+/** Run a generator of route-search requests to its end, answering each with search. */
+export function drive(gen, search) {
+  for (let r = gen.next(); ; r = gen.next(search(r.value))) if (r.done) return r.value;
+}
+
+/** simulate, as a generator yielding its route searches (searchHere). */
+export function* simulateSteps(net, P, { demand, ends, onStep = null }) {
   const { N, L, outs, structure } = net;
   const { villages, sectors } = structure;
   const V = villages.length;
@@ -64,8 +141,12 @@ export function simulate(net, P, { demand, ends, onStep = null }) {
   };
   const dayMid = Math.round((windows.day[0] + windows.day[1]) / 2);
   const carriers = []; // lifts, and rides down: they board from a queue at their start
+  const isCarrier = new Uint8Array(L.length);
   L.forEach((l, i) => {
-    if (l.k === "lift" || l.k === "download") carriers.push(i);
+    if (l.k === "lift" || l.k === "download") {
+      carriers.push(i);
+      isCarrier[i] = 1;
+    }
   });
 
   // Where skiers are: at junctions (pool), on their way along a link (ring, by the step they arrive), at a lift.
@@ -79,17 +160,21 @@ export function simulate(net, P, { demand, ends, onStep = null }) {
   const home = new Float64Array(V);
 
   /** Send amount of cohort c along link i (taking rt seconds) from junction n at step t. */
+  // Per link: its end, and the whole steps (f) and the part of a step (late) it takes, for travel.
+  const lb = Int32Array.from(L, (l) => l.b);
+  const lf = Int32Array.from(L, (l) => Math.floor(l.rt / step));
+  const late = Float64Array.from(L, (l) => l.rt / step - Math.floor(l.rt / step));
   const travel = (i, c, a, t, n) => {
-    const l = L[i];
-    const d = l.rt / step;
-    const f = Math.floor(d);
-    const late = d - f; // split between the steps either side of the exact arrival, keeping the mean time
-    for (let k = f; k <= f + 1; k++) {
-      const part = k === f ? a * (1 - late) : a * late;
-      if (part <= 0) continue;
-      if (k === 0 && l.b > n) pool[l.b * C + c] += part; // lower down: reached later in this step's sweep
-      else ring[(t + Math.max(k, 1)) % R][l.b * C + c] += part;
+    // split between the steps either side of the exact arrival, keeping the mean time
+    const f = lf[i];
+    const to = lb[i] * C + c;
+    const early = a * (1 - late[i]);
+    if (early > 0) {
+      if (f === 0 && lb[i] > n) pool[to] += early; // lower down: reached later in this step's sweep
+      else ring[(t + Math.max(f, 1)) % R][to] += early;
     }
+    const later = a * late[i];
+    if (later > 0) ring[(t + f + 1) % R][to] += later;
   };
 
   const wait = new Float64Array(L.length); // a lift's current wait beyond loading, seconds
@@ -167,11 +252,26 @@ export function simulate(net, P, { demand, ends, onStep = null }) {
     return out;
   };
 
+  /** Each junction's next links and their shares (hops(n): [link, share] pairs or null), flat: n's are start[n] to start[n + 1]. */
+  const hopTable = (hops) => {
+    const start = new Int32Array(N + 1);
+    const link = [];
+    const w = [];
+    for (let n = 0; n < N; n++) {
+      for (const [i, x] of hops(n) || []) {
+        link.push(i);
+        w.push(x);
+      }
+      start[n + 1] = link.length;
+    }
+    return { start, link: Int32Array.from(link), w: Float64Array.from(w) };
+  };
+
   // Junction pulls, where no lift can be reached on skis (busyness-laps), refreshed every PULL_MIN with the lap choices.
-  let lapHops = [];
+  let lapHops = null;
   const refreshPulls = () => {
     const pull = pulls(net, P, wait, { altitude: true });
-    lapHops = Array.from({ length: N }, (_, n) => {
+    lapHops = hopTable((n) => {
       let total = 0;
       const ways = outs[n].filter((i) => L[i].a !== L[i].b && pull[i] > 0); // runs looping within a station: none
       for (const i of ways) total += pull[i];
@@ -185,27 +285,16 @@ export function simulate(net, P, { demand, ends, onStep = null }) {
   const sectorDest = Array.from({ length: S }, (_, s) => [...ends.bottoms[s].keys()]);
   const villageDest = villages.map((v) => v.nodes.map(([n]) => n));
   const isSectorEnd = sectorDest.map((ns) => new Set(ns));
-  const isHome = villageDest.map((ns) => new Set(ns));
+  const sectorEndsAt = Array.from({ length: N }, (_, n) => isSectorEnd.flatMap((e, s) => (e.has(n) ? [s] : [])));
+  const homeAtN = new Uint8Array(V * N); // by village × junction: one of its stations
+  villageDest.forEach((ns, vi) => ns.forEach((n) => { homeAtN[vi * N + n] = 1; }));
   const dayRate = new Float64Array(L.length); // runs' day traffic per hour, for skied-out runs on the way home
   let sectorHops = [];
   let homeHops = [];
-  const trees = (dests, evening) => {
-    const rnd = gaussian(P.SEED);
-    const used = dests.map(() => new Float64Array(L.length)); // per link: the share whose route takes it from its start
-    for (let draw = 0; draw < P.DRAWS; draw++) {
-      for (const [ability, { share, feel }] of Object.entries(P.ABILITIES)) {
-        const times = routeTimes(net, P, { feel, laps: dayRate, rnd, ability, evening, wait });
-        dests.forEach((nodes, k) => {
-          const { prev } = routes(net, nodes, times, true);
-          for (let n = 0; n < N; n++) if (prev[n] >= 0) used[k][prev[n]] += share / P.DRAWS;
-        });
-      }
-    }
-    return used.map((u) => Array.from({ length: N }, (_, n) => {
-      const hops = outs[n].filter((i) => u[i] > 0).map((i) => [i, u[i]]);
-      return hops.length ? hops : null;
-    }));
-  };
+  function* trees(dests, evening) {
+    const used = yield { net, P, dests, evening, wait, laps: dayRate }; // searchHere
+    return used.map((u) => hopTable((n) => outs[n].filter((i) => u[i] > 0).map((i) => [i, u[i]])));
+  }
 
   // The time home from each junction, per village, at the evening pace with current waits, refreshed with the home
   // routes, for home-by times and the afternoon pull home.
@@ -278,7 +367,7 @@ export function simulate(net, P, { demand, ends, onStep = null }) {
     if (t >= homeFromStep && homeTime[vi][n] < Infinity) {
       const xh = a * homeShare(P.START_H + (t * step) / 3600, homeTime[vi][n], P, t === homeFromStep);
       if (xh > 0) {
-        if (isHome[vi].has(n)) home[vi] += xh;
+        if (homeAtN[vi * N + n]) home[vi] += xh;
         else pool[n * C + vi * M + 1] += xh; // swept next, in this step
         left -= xh;
       }
@@ -286,10 +375,10 @@ export function simulate(net, P, { demand, ends, onStep = null }) {
     // The afternoon pull home: a lift's appeal also falls with the time home from its bottom (cached per village).
     let w = lc.w;
     if (t >= homeFromStep) {
-      lc.home ||= Array.from({ length: V }, () => ({ gen: -1, w: null }));
+      lc.home ||= Array.from({ length: V }, () => ({ gen: -1, w: null, buf: new Float64Array(lc.ks.length) }));
       const h = lc.home[vi];
       if (h.gen !== choiceGen) {
-        const hw = new Float64Array(lc.ks.length);
+        const hw = h.buf;
         let tot = 0;
         for (let e = 0; e < lc.ks.length; e++) {
           const th = homeTime[vi][L[targets[lc.ks[e]]].a];
@@ -345,8 +434,9 @@ export function simulate(net, P, { demand, ends, onStep = null }) {
     for (const slot of ring) toHome(slot);
     toHome(queue, (i, vi, moved) => {
       if (moved <= 0) return;
-      const hops = homeHops[vi][L[i].a];
-      const stay = hops ? hops.filter(([j]) => j === i).reduce((s, [, w]) => s + w, 0) : 0;
+      const hops = homeHops[vi];
+      let stay = 0;
+      if (hops) for (let h = hops.start[L[i].a]; h < hops.start[L[i].a + 1]; h++) if (hops.link[h] === i) stay += hops.w[h];
       const leave = moved * (1 - stay);
       queue[i * C + vi * M + 1] -= leave;
       pool[L[i].a * C + vi * M + 1] += leave;
@@ -355,7 +445,7 @@ export function simulate(net, P, { demand, ends, onStep = null }) {
 
   refreshWaits();
   refreshPulls();
-  sectorHops = trees(sectorDest, false);
+  sectorHops = yield* trees(sectorDest, sectorDest.map(() => false));
   for (let t = 0; t < steps; t++) {
     if (t > 0 && t % Math.round((P.PULL_MIN * 60) / step) === 0) {
       flush();
@@ -363,16 +453,20 @@ export function simulate(net, P, { demand, ends, onStep = null }) {
       refreshPulls();
     }
     const reroute = t > 0 && t % Math.round((P.REROUTE_MIN * 60) / step) === 0;
-    if (t < homeStep && reroute) sectorHops = trees(sectorDest, false);
+    const sectorNow = t < homeStep && reroute;
+    const homeNow = t === homeFromStep || t === homeStep || (t > homeFromStep && reroute);
     if (t === homeStep) { // the day's run traffic, for skied-out runs on the way home
       flush();
       for (let i = 0; i < L.length; i++) dayRate[i] = acc.day.flow[i] / ((windows.day[1] - windows.day[0]) * step / 3600);
     }
-    if (t === homeFromStep || t === homeStep || (t > homeFromStep && reroute)) {
-      refreshWaits();
-      homeHops = trees(villageDest, true);
-      refreshHomeTime();
+    if (homeNow) refreshWaits();
+    if (sectorNow || homeNow) { // both in one request, with the same waits
+      const dests = [...(sectorNow ? sectorDest : []), ...(homeNow ? villageDest : [])];
+      const hops = yield* trees(dests, dests.map((_, k) => !sectorNow || k >= S));
+      if (sectorNow) sectorHops = hops.slice(0, S);
+      if (homeNow) homeHops = hops.slice(sectorNow ? S : 0);
     }
+    if (homeNow) refreshHomeTime();
     if (t === closeStep) goHome();
 
     // Arrivals due this step, and departures from the villages.
@@ -399,15 +493,16 @@ export function simulate(net, P, { demand, ends, onStep = null }) {
     // The sweep: junctions highest first, so skiers pass down any chain of short links within the step.
     for (let n = 0; n < N; n++) {
       const base = n * C;
+      const endsHere = sectorEndsAt[n];
       for (let vi = 0; vi < V; vi++) {
         const c0 = base + vi * M;
-        for (let s = 0; s < S; s++) {
-          if (pool[c0 + 2 + s] > 0 && isSectorEnd[s].has(n)) { // commuters arrive, and lap from here
+        for (const s of endsHere) {
+          if (pool[c0 + 2 + s] > 0) { // commuters arrive, and lap from here
             pool[c0] += pool[c0 + 2 + s];
             pool[c0 + 2 + s] = 0;
           }
         }
-        if (pool[c0 + 1] > 0 && isHome[vi].has(n)) {
+        if (pool[c0 + 1] > 0 && homeAtN[vi * N + n]) {
           home[vi] += pool[c0 + 1];
           pool[c0 + 1] = 0;
         }
@@ -420,13 +515,16 @@ export function simulate(net, P, { demand, ends, onStep = null }) {
             lapOn(lc, n, vi, a, t, open);
             continue;
           }
-          const hops = m === 0 ? lapHops[n] : m === 1 ? homeHops[vi]?.[n] : sectorHops[m - 2][n];
-          if (!hops) continue; // nowhere to go from here: they wait at the junction
+          const hops = m === 0 ? lapHops : m === 1 ? homeHops[vi] : sectorHops[m - 2];
+          const h1 = hops ? hops.start[n + 1] : 0;
+          let h = hops ? hops.start[n] : 0;
+          if (h === h1) continue; // nowhere to go from here: they wait at the junction
           pool[c0 + m] = 0;
           const c = vi * M + m;
-          for (const [i, w] of hops) {
-            const x = a * w;
-            if (L[i].k === "lift" || L[i].k === "download") {
+          for (; h < h1; h++) {
+            const i = hops.link[h];
+            const x = a * hops.w[h];
+            if (isCarrier[i]) {
               queue[i * C + c] += x;
               arrive[i] += x;
             } else {
@@ -486,7 +584,11 @@ export function simulate(net, P, { demand, ends, onStep = null }) {
       homeAt[`${hh}:${String(Math.round((h - hh) * 60)).padStart(2, "0")}`] = home.reduce((s, x) => s + x, 0) / population;
     }
     if (t === at(12)) {
-      const sum = (arr) => arr.reduce((s, x) => s + x, 0);
+      const sum = (arr) => {
+        let s = 0;
+        for (let k = 0; k < arr.length; k++) s += arr[k];
+        return s;
+      };
       const byJunction = Array.from({ length: N }, (_, n) => [n, pool.subarray(n * C, (n + 1) * C).reduce((s, x) => s + x, 0)]);
       noon = { atJunctions: sum(pool), queued: sum(queue), moving: [...ring, ...incoming].reduce((s, r) => s + sum(r), 0),
         stuck: byJunction.filter(([, x]) => x > 1).sort((x, y) => y[1] - x[1]).slice(0, 25) };
