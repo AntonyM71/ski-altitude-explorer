@@ -4,7 +4,7 @@
 
 **Code:**
 - [snow_aspect.py](../../snow_aspect.py): snow lines by aspect from Météo-France's snow model, A per massif, and A's line against altitude, written to [snow_aspect.json](../../snow_aspect.json).
-- [.github/workflows/snow-aspect.yml](../../.github/workflows/snow-aspect.yml): the quarterly re-fit, by pull request.
+- [.github/workflows/snow-aspect.yml](../../.github/workflows/snow-aspect.yml): the quarterly re-fit, published as the `snow-aspect-latest` release file, which the deploy uses.
 - [build_stats.py](../../build_stats.py) (`run_fraction`, `area_fraction`, `a_for`, `shift_bins`): each run's aspect fraction, each domain's A, and piste km by equivalent altitude.
 - [index.html](../../index.html) (`aspectOn`, `histOf`, `shiftOf`): the "Adjust for aspect" checkbox.
 - [prototypes/snow_aspect_runs.py](../../prototypes/snow_aspect_runs.py): each run's aspect and equivalent altitude, and how chosen runs rank in their domain.
@@ -98,10 +98,10 @@ The site covers ski areas from Spain to Norway, and France spans only 42.4–46.
   - **Links:** unticking it adds `aspect=0`.
 - **A piste's shift is A × f.**
   - f = (1 − cos aspect) ÷ 2 runs from 0 for a north face to 1 for a south face. It comes from the vector sum of a run's downhill segments, so bends and switchbacks don't add noise. A piste area's f comes from its highest outline vertex to its lowest. A flat run, or one without usable elevations, gets 0.5. In the southern hemisphere aspect is measured from south: that sets which faces are shady, not how strong the effect is.
-  - A = intercept + slope × the domain's median piste altitude, with no latitude term (the owner's decision). The altitude is held to the range the fit covers, so A never extrapolates. The fit on 2026-12-05 gave A = 49 + 0.164 × altitude over 1,054–2,676 m, so A runs from 222 to 488 m. Re-fits update [snow_aspect.json](../../snow_aspect.json), which holds the current line.
+  - A = intercept + slope × the domain's median piste altitude, with no latitude term (the owner's decision). The altitude is held to the range the fit covers, so A never extrapolates. The fit on 2026-12-05 gave A = 49 + 0.164 × altitude over 1,054–2,676 m, so A runs from 222 to 488 m. Re-fits are published as `snow_aspect.json` on the `snow-aspect-latest` release; the committed [snow_aspect.json](../../snow_aspect.json) holds this first fit and is the fallback.
   - A sub-area has its own median, so its own A: Val Thorens shifts the same run more (A = 456 m) than Les Trois Vallées does (404 m).
 - **The build shifts altitude bins,** not segments. Each run's bins move down by f × A, each band's length split between the two bands it then straddles. This gives `hist_eq`, `gh_eq` and `median_eq` beside `hist`, `gh` and `median_alt`, and the stats file grows from 2.6 to 4.0 MB.
-- **The constants are re-fitted quarterly** over the five most recent complete winters (December to April). A pull request opens only when the line changes, so normally only the June run changes anything.
+- **The constants are re-fitted quarterly** over the five most recent complete winters (December to April). Only a changed line is published, as a release file the deploy downloads, so new constants need no code change. A fit giving A outside 150–700 m anywhere in its range is refused and fails the run instead. Normally only the June run changes anything. The pull-request route was dropped: GitHub doesn't let a workflow's own token open pull requests without a repository setting, and a review step adds little to a bounded, logged fit.
 
 ## Open
 

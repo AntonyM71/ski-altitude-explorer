@@ -32,6 +32,17 @@ jobs:
           path: data/raw
           key: ${{ steps.week.outputs.key }}
       - run: uv run python fetch.py
+      # The aspect-adjusted snow line's constants: the last published re-fit (Snow aspect re-fit workflow), else the
+      # committed snow_aspect.json.
+      - name: Use the latest snow aspect constants
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release download snow-aspect-latest -p snow_aspect.json --clobber; then
+            echo "Using the published constants: $(jq -c '{intercept,slope,alt_min,alt_max,fitted}' snow_aspect.json)"
+          else
+            echo "None published: using the committed snow_aspect.json"
+          fi
       - run: uv run python build_stats.py
       - name: Assemble site
         run: |
