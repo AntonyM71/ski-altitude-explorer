@@ -29,14 +29,14 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: astral-sh/setup-uv@v6
-      # Compare against what the site uses now: the published file if there is one, else the committed one.
+      # Compare against the published file. With none published yet, the first run publishes whatever it fits.
       - name: Current constants
         run: |
           if gh release download snow-aspect-latest -p snow_aspect.json -D current; then
             echo "Published file found"
           else
-            mkdir -p current && cp snow_aspect.json current/
-            echo "Nothing published yet: comparing with the committed file"
+            mkdir -p current && echo '{}' > current/snow_aspect.json
+            echo "Nothing published yet: this run publishes its fit"
           fi
       - name: Fit
         run: uv run python snow_aspect.py --out current/new.json | tee fit.log
