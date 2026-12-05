@@ -47,3 +47,18 @@ def test_fingerprint_changes_with_the_features():
     a = fingerprint(net.feats, None)
     net.feats[0].cap += 100
     assert fingerprint(net.feats, None) != a
+
+
+def test_fingerprint_ignores_line_endings(tmp_path, monkeypatch):
+    """Windows checks params.json out with CRLF and CI with LF; the fingerprint must agree across both."""
+    import busyness.structure as structure
+
+    net, *_ = make()
+    text = structure.P.ENGINE_PARAMS.read_text(encoding="utf-8").replace("\r\n", "\n")
+    prints = []
+    for nl in ("\n", "\r\n"):
+        p = tmp_path / f"params{len(nl)}.json"
+        p.write_bytes(text.replace("\n", nl).encode())
+        monkeypatch.setattr(structure.P, "ENGINE_PARAMS", p)
+        prints.append(fingerprint(net.feats, None))
+    assert prints[0] == prints[1]

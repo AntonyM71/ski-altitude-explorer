@@ -24,7 +24,7 @@ def fingerprint(feats: list[Feature], places: list[Place] | None) -> str:
     version, the places release, or the shared behaviour constants (sectors use the pull rules)."""
     h = hashlib.sha256()
     h.update(f"{P.MODEL_VERSION}|{P.OVERTURE_RELEASE}|".encode())
-    h.update(P.ENGINE_PARAMS.read_bytes())
+    h.update(P.ENGINE_PARAMS.read_bytes().replace(b"\r\n", b"\n"))  # CRLF on a Windows checkout, LF in CI
     for f in feats:
         h.update(json.dumps([f.kind, f.id, f.name, f.grade, f.type, f.cap, f.cap_src, f.speed, f.speed_src, f.dur,
                              [[round(c, 6) for c in pt] for pt in f.ll]], ensure_ascii=False).encode())
