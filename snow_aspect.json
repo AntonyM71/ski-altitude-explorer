@@ -1,0 +1,160 @@
+{
+ "intercept": 49,
+ "slope": 0.164,
+ "r": 0.68,
+ "alt_min": 1054,
+ "alt_max": 2676,
+ "fitted": "2026-12-05",
+ "winters": [
+  2022,
+  2023,
+  2024,
+  2025,
+  2026
+ ],
+ "slope_deg": 20,
+ "threshold_cm": 30,
+ "massifs": {
+  "Chablais": {
+   "A": 278,
+   "mid": 1742
+  },
+  "Aravis": {
+   "A": 232,
+   "mid": 1540
+  },
+  "Mont-Blanc": {
+   "A": 344,
+   "mid": 2676
+  },
+  "Bauges": {
+   "A": 208,
+   "mid": 1221
+  },
+  "Beaufortain": {
+   "A": 324,
+   "mid": 1656
+  },
+  "Haute-Tarentaise": {
+   "A": 385,
+   "mid": 2292
+  },
+  "Chartreuse": {
+   "A": 292,
+   "mid": 1128
+  },
+  "Belledonne": {
+   "A": 299,
+   "mid": 1579
+  },
+  "Maurienne": {
+   "A": 401,
+   "mid": 1728
+  },
+  "Vanoise": {
+   "A": 409,
+   "mid": 2078
+  },
+  "Haute-Maurienne": {
+   "A": 373,
+   "mid": 2379
+  },
+  "Grandes-Rousses": {
+   "A": 370,
+   "mid": 2092
+  },
+  "Thabor": {
+   "A": 449,
+   "mid": 2202
+  },
+  "Vercors": {
+   "A": 292,
+   "mid": 1248
+  },
+  "Oisans": {
+   "A": 347,
+   "mid": 2122
+  },
+  "Pelvoux": {
+   "A": 520,
+   "mid": 2512
+  },
+  "Queyras": {
+   "A": 584,
+   "mid": 2092
+  },
+  "Devoluy": {
+   "A": 313,
+   "mid": 1636
+  },
+  "Champsaur": {
+   "A": 383,
+   "mid": 2133
+  },
+  "Embrunnais-Parpaillon": {
+   "A": 389,
+   "mid": 1854
+  },
+  "Ubaye": {
+   "A": 499,
+   "mid": 2080
+  },
+  "Haut-Var/Haut-Verdon": {
+   "A": 334,
+   "mid": 1649
+  },
+  "Mercantour": {
+   "A": 308,
+   "mid": 1717
+  },
+  "Pays-Basque": {
+   "A": 124,
+   "mid": 1112
+  },
+  "Aspe-Ossau": {
+   "A": 179,
+   "mid": 1612
+  },
+  "Haute-Bigorre": {
+   "A": 300,
+   "mid": 1814
+  },
+  "Aure-Louron": {
+   "A": 387,
+   "mid": 1778
+  },
+  "Luchonnais": {
+   "A": 407,
+   "mid": 1796
+  },
+  "Couserans": {
+   "A": 280,
+   "mid": 1635
+  },
+  "Haute-Ariege": {
+   "A": 335,
+   "mid": 1820
+  },
+  "Andorre": {
+   "A": 402,
+   "mid": null
+  },
+  "Orlu-St-Barthelemy": {
+   "A": 363,
+   "mid": 1649
+  },
+  "Capcir-Puymorens": {
+   "A": 396,
+   "mid": 1616
+  },
+  "Cerdagne-Canigou": {
+   "A": 339,
+   "mid": 1558
+  },
+  "Pyrénées Audoises": {
+   "A": 214,
+   "mid": 1054
+  }
+ },
+ "source": "Météo-France, Données de Modèle de Simulation Nivologique (data.gouv.fr), Licence Ouverte 2.0"
+}

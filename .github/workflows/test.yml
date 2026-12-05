@@ -3,6 +3,7 @@ name: Tests
 on:
   push:
   pull_request:
+  workflow_dispatch: # the aspect re-fit starts it on its PR branch
 
 permissions:
   contents: read
@@ -18,7 +19,7 @@ jobs:
         with:
           node-version: 22
       - name: Lint
-        run: uv run --group dev ruff check busyness tests
+        run: uv run --group dev ruff check busyness tests snow_aspect.py
       # The busyness pipeline's tests use small hand-made networks; no map data needed.
       - name: Python tests
         run: uv run --group busyness --group dev pytest -q

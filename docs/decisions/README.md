@@ -15,6 +15,7 @@ Each record explains one analytical decision: the problem, what we chose, the ev
 | [001](001-join-touching-ski-areas.md) | Join ski areas whose runs or lifts touch into linked domains | Accepted |
 | [002](002-joined-domain-identity.md) | How a joined domain is counted, named and identified | Accepted |
 | [003](003-count-area-only-pistes.md) | Count pistes mapped only as areas, with an estimated length | Accepted |
+| [020](020-snow-by-aspect.md) | Snow by aspect: an equivalent altitude for every run | Proposed |
 
 ## Busyness model (issue #3)
 

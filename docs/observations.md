@@ -16,6 +16,7 @@ Not skied for a while.
 - **Croisette** (Les Menuires) is a set of small buckets, there more to move people into the town than for skiing.
 - From **Roc 1**'s top you'd go on to **Roc 2**, and from **Portette** to **Thorens**: both are short hops from one lift to the next.
 - **The Cascades piste** near Val Thorens is mapped only as an area, with no line down it (prompted issue #2).
+- **Snow conditions** (Val Thorens): **Fond** and **Génépi** were good when **Pluviomètre** was icy ([020](decisions/020-snow-by-aspect.md)).
 
 ## Tignes–Val d'Isère
 
@@ -54,6 +55,7 @@ Not skied for a while.
 - **Luc Alphand** (black) shouldn't be especially busy in the evening rush: it's a black with often difficult conditions, often more so than **Casse du Bœuf**. It should be quieter than **Briance**.
 - **Going home to Chantemerle** at the end of the day, people most likely ride the **Ratier** gondola down, or ski **Briance**, the long green that goes down to Chantemerle, rather than Luc Alphand. (Both Briance and Luc Alphand end at Chantemerle.)
 - **Prorel**: at the end of the day a share of people ride the gondola down to get home, rather than ski difficult, low and possibly icy runs.
+- **Snow conditions:** **Grande Gargouille** was icy and sometimes closed, and **Route Fréjus** was icy, while **Chauvet** was in good condition ([020](decisions/020-snow-by-aspect.md)).
 
 ## Grandvalira
 
@@ -77,6 +79,10 @@ Not skied for a while.
 - **Riding down at the end of the day.** Where the way home is hard, low or icy, a share of people take a gondola or cable car down rather than ski it, notably Prorel (Serre Chevalier) and Solaise and Olympique (Val d'Isère).
 - **End-of-day conditions** make difficult runs, especially low blacks, harder still, so they're quieter in the evening rush than their daytime use suggests.
 - **Skied-out runs.** A run that's been busy through the morning and the day gets skied out, moguled or chopped up, so it takes longer and feels harder than when it was fresh. Joseray, for example, may be full of moguls by then, which makes the Face de Bellevarde relatively more appealing.
+
+## Via Lattea (Montgenèvre)
+
+- **Snow conditions:** **Pharo** was icy in the mornings and slushy in the afternoons, while **La Durance** and **Vallon** were in really good form ([020](decisions/020-snow-by-aspect.md)).
 
 ## Linked domains
 
