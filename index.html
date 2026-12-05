@@ -422,6 +422,7 @@ body.mapmode .maplegend .modalsnow { display: inline-flex; }
     <input id="thr" type="range" min="500" max="3500" step="100" value="2000">
     <output id="thrOut" for="thr">2,000 m</output>
   </div>
+  <label class="pill" title="Count each piste at the altitude where a north face would hold the same snow. The difference grows with the resort's altitude. From Météo-France's snow model."><input id="aspect" type="checkbox" checked> Adjust for aspect</label>
   <div class="find">
     <input id="find" type="search" placeholder="Find a domain or resort" autocomplete="off"
       role="combobox" aria-expanded="false" aria-controls="findList" aria-autocomplete="list" aria-label="Find a domain or resort">
@@ -517,7 +518,7 @@ body.mapmode .maplegend .modalsnow { display: inline-flex; }
     </section>
     <div class="mapshade" aria-hidden="true"></div>
     <section class="plate" id="histCard">
-      <div class="phead"><b>Piste km by altitude</b><span id="histNote">Each bar is 100 m of altitude. Drag the orange line to move the snow line.</span>
+      <div class="phead"><b id="histTitle">Piste km by altitude</b><span id="histNote">Each bar is 100 m of altitude. Drag the orange line to move the snow line.</span>
         <div class="seg" role="group" aria-label="Histogram view"><button type="button" data-mode="total" aria-pressed="true">Total</button><button type="button" data-mode="grade" aria-pressed="false">By grade</button></div>
         <label class="modalsnow">Snow line <input type="range" min="500" max="3500" step="100" value="2000"><output>2,000 m</output></label>
         <div class="caps"><button type="button" class="iconbtn minbtn" title="Minimise" aria-label="Minimise altitude chart" aria-pressed="false">
@@ -557,7 +558,7 @@ body.mapmode .maplegend .modalsnow { display: inline-flex; }
     <p>Domains come from OpenSkiMap, which groups resorts into linked areas such as Les Trois Vallées. Some linked domains, such as the Via Lattea, aren't grouped there, so this site joins resorts whose pistes or lifts meet: where a run or lift ends within 30 m of another resort's. With "Linked domains" on, resorts inside a bigger domain are counted as part of it, and lift-pass networks of unlinked valleys, such as Dolomiti Superski, are hidden.</p>
 
     <h3>The snow line</h3>
-    <p>The snow line is a single altitude. It doesn't account for which way slopes face, latitude, glaciers or snowmaking, so treat it as a guide to altitude rather than a snow forecast.</p>
+    <p>With "Adjust for aspect" on (the default), the snow line is the snow line on north-facing slopes. Sunnier slopes hold snow less well: in Météo-France's snow model, a south face's snow line sits 230–530 m above a north face's, more in higher, drier ranges. Each piste is counted at the altitude a north face would need for the same snow, using the resort's median altitude to set how strong the effect is. It still doesn't account for glaciers or snowmaking, so treat it as a guide rather than a forecast. Snow model data: Météo-France.</p>
 
     <h3>Fixing or adding data</h3>
     <p>All pistes and lifts come from <a href="https://www.openstreetmap.org" target="_blank" rel="noopener">OpenStreetMap</a>, via <a href="https://openskimap.org" target="_blank" rel="noopener">OpenSkiMap</a>. If a piste is missing, misnamed or has the wrong grade, you can fix it in OpenStreetMap: the <a href="https://wiki.openstreetmap.org/wiki/Piste_Maps" target="_blank" rel="noopener">piste mapping guide</a> explains how pistes and lifts are tagged, and <a href="https://openskimap.org" target="_blank" rel="noopener">OpenSkiMap</a> explains how its ski areas are built and how to report problems. Changes reach OpenSkiMap within about a day, and this site picks them up at its weekly rebuild.</p>
@@ -606,6 +607,12 @@ const distM = (a, b) => {
 let DATA, BIN, REGIONS, COUNTRY_NAMES, selectedId = null, pinned = false, sortKey = "above", sortDir = -1, histMode = "total";
 const gradesOff = new Set(); // grade indexes hidden from the stacked by-grade view
 const unchecked = new Set(); // country codes switched off in the current region
+// Adjust for aspect (decision 020): piste km by north-face equivalent altitude, and each run's snow line raised by its
+// aspect fraction (0 facing the pole, 1 the equator) x the selected domain's aspect shift.
+const aspectOn = () => $("#aspect").checked;
+const histOf = a => aspectOn() ? a.hist_eq : a.hist;
+const ghOf = a => aspectOn() ? a.gh_eq : a.gh;
+const shiftOf = r => aspectOn() ? (r.f ?? 0.5) * (DATA.find(x => x.id === selectedId)?.aa || 0) : 0;
 
 fetch("data/ski_area_stats.json", { cache: "no-cache" }).then(r => r.json()).then(d => {
   DATA = d.areas; BIN = d.bin; REGIONS = d.regions; COUNTRY_NAMES = d.countries;
@@ -614,7 +621,7 @@ fetch("data/ski_area_stats.json", { cache: "no-cache" }).then(r => r.json()).the
   buildRegionSelect();
   applyUrlState();
   $("#shareBtn").addEventListener("click", share);
-  ["thr", "minKm", "domains"].forEach(id => $("#" + id).addEventListener("input", render));
+  ["thr", "minKm", "domains", "aspect"].forEach(id => $("#" + id).addEventListener("input", render));
   $("#region").addEventListener("input", () => { unchecked.clear(); pinned = false; render(); });
   $("#ccAll").addEventListener("click", () => { unchecked.clear(); render(); });
   $("#ccNone").addEventListener("click", () => { document.querySelectorAll("#ccList input").forEach(i => unchecked.add(i.value)); render(); });
@@ -746,9 +753,9 @@ function current() {
     let above = 0, km = 0;
     if (!gradesOff.size) {
       km = a.km;
-      for (const [z, v] of Object.entries(a.hist)) if (+z >= thr) above += v;
+      for (const [z, v] of Object.entries(histOf(a))) if (+z >= thr) above += v;
     } else {
-      for (const [g, series] of Object.entries(a.gh)) {
+      for (const [g, series] of Object.entries(ghOf(a))) {
         if (gradesOff.has(+g)) continue;
         for (const [z, v] of Object.entries(series)) { km += v; if (+z >= thr) above += v; }
       }
@@ -804,6 +811,7 @@ function applyUrlState() {
   if (p.get("x")) for (const c of p.get("x").split(",")) unchecked.add(c);
   if (p.has("min") && Number.isFinite(num("min"))) $("#minKm").value = Math.max(0, num("min"));
   if (p.get("linked") === "0") $("#domains").checked = false;
+  if (p.get("aspect") === "0") $("#aspect").checked = false;
   if (Number.isFinite(num("snow")) && p.has("snow")) $("#thr").value = Math.min(3500, Math.max(500, Math.round(num("snow") / 100) * 100));
   if (p.get("off")) for (const d of p.get("off")) if (GRADES[+d]) gradesOff.add(+d);
   if (p.get("view") === "grade") {
@@ -834,6 +842,7 @@ function writeUrl() {
   if (unchecked.size) p.set("x", [...unchecked].sort().join(","));
   if ((+$("#minKm").value || 0) !== 30) p.set("min", +$("#minKm").value || 0);
   if (!$("#domains").checked) p.set("linked", "0");
+  if (!aspectOn()) p.set("aspect", "0");
   if (gradesOff.size) p.set("off", [...gradesOff].sort().join(""));
   if (histMode === "grade") p.set("view", "grade");
   if (sortKey !== "above" || sortDir !== -1) p.set("sort", `${sortKey}.${sortDir > 0 ? "asc" : "desc"}`);
@@ -1112,9 +1121,13 @@ function drawDetail(a, thr) {
     $("#crumb").textContent = "";
     return;
   }
-  const above = Object.entries(a.hist).reduce((s, [z, km]) => s + (+z >= thr ? km : 0), 0);
+  const HK = histOf(a), aspectView = aspectOn();
+  const above = Object.entries(HK).reduce((s, [z, km]) => s + (+z >= thr ? km : 0), 0);
   const parent = a.parent && DATA.find(p => p.id === a.parent);
   $("#dName").textContent = a.label;
+  const title = aspectView ? "Piste km by north-face equivalent altitude" : "Piste km by altitude";
+  $("#histTitle").textContent = title;
+  $("#histCard .expandbtn").setAttribute("aria-label", `Expand ${title.toLowerCase()}`);
   // A linked domain the build joined from touching resorts names them, up to five.
   const linked = a.linked && `linking ${a.linked.slice(0, 5).join(", ")}${a.linked.length > 5 ? ` and ${a.linked.length - 5} more` : ""}`;
   $("#dWhere").textContent = [a.countries.map(c => COUNTRY_NAMES[c] || c).join(", "), parent && `part of ${parent.label}`, linked].filter(Boolean).join(", ");
@@ -1125,7 +1138,7 @@ function drawDetail(a, thr) {
   $("#sMed").textContent = fmt(a.median_alt) + " m";
   $("#sLift").textContent = a.lift_top ? fmt(a.lift_top) + " m" : "–";
 
-  const zs = Object.keys(a.hist).map(Number);
+  const zs = Object.keys(HK).map(Number);
   const zMin = Math.min(...zs), zMax = Math.max(...zs);
   const bands = []; for (let z = zMax; z >= zMin; z -= BIN) bands.push(z);
   const W = Math.max(320, $("#histCard").clientWidth - 2);
@@ -1133,7 +1146,7 @@ function drawDetail(a, thr) {
     : Math.max(150, Math.min(250, bands.length * 9 + 40)), m = { t: 6, r: 130, b: 26, l: 58 };
   const iw = W - m.l - m.r, ih = H - m.t - m.b;
   const bh = ih / bands.length, gap = Math.min(2, bh * 0.2);
-  const kMax = niceMax(Math.max(...Object.values(a.hist)));
+  const kMax = niceMax(Math.max(...Object.values(HK)));
   const x = v => m.l + iw * v / kMax;
   const yOfAlt = z => m.t + (zMax + BIN - z) / BIN * bh;
   svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("width", W); svg.setAttribute("height", H);
@@ -1145,7 +1158,7 @@ function drawDetail(a, thr) {
   el("text", { x: m.l + iw, y: H - 0, "text-anchor": "end" }, svg).textContent = "km per 100 m band";
 
   // "By grade" stacks each band's km by grade, inside the total drawn as a dashed outline.
-  const gh = histMode === "grade" ? GRADES.map((_, gi) => a.gh[gi] || {}) : null;
+  const gh = histMode === "grade" ? GRADES.map((_, gi) => ghOf(a)[gi] || {}) : null;
   if (gh) {
     // Each band's bar is the enabled grades stacked from the axis, green first.
     bands.forEach((z, i) => {
@@ -1161,7 +1174,7 @@ function drawDetail(a, thr) {
     });
     // The total as a stepped dashed outline, so hidden grades show as the gap.
     let d = `M${x(0)},${m.t}`;
-    bands.forEach((z, i) => { const xx = x(a.hist[z] || 0); d += ` H${xx} V${m.t + (i + 1) * bh}`; });
+    bands.forEach((z, i) => { const xx = x(HK[z] || 0); d += ` H${xx} V${m.t + (i + 1) * bh}`; });
     el("path", { d: d + ` H${x(0)}`, fill: "none", stroke: "var(--slate)", "stroke-width": 1.1, "stroke-dasharray": "4 3" }, svg);
     const key = $("#histNote");
     key.className = "gradekey";
@@ -1169,12 +1182,14 @@ function drawDetail(a, thr) {
     const tot = document.createElement("span"); tot.textContent = "dashed: all piste"; key.appendChild(tot);
   } else {
     $("#histNote").className = "";
-    $("#histNote").textContent = "Each bar is 100 m of altitude. Drag the orange line to move the snow line.";
+    $("#histNote").textContent = aspectView
+      ? `South faces count ${fmt(a.aa)} m lower here, east and west half that. Drag the orange line to move the snow line.`
+      : "Each bar is 100 m of altitude. Drag the orange line to move the snow line.";
   }
 
   const labelEvery = Math.ceil(bands.length / 8), tip = $("#histTip");
   bands.forEach((z, i) => {
-    const km = a.hist[z] || 0, y0 = m.t + i * bh;
+    const km = HK[z] || 0, y0 = m.t + i * bh;
     if (i % labelEvery === 0) el("text", { x: m.l - 6, y: y0 + bh / 2 + 4, "text-anchor": "end" }, svg).textContent = fmt(z) + " m";
     if (histMode === "total") {
       const fill = hyps(z + BIN / 2);
@@ -1192,9 +1207,9 @@ function drawDetail(a, thr) {
     });
     hit.addEventListener("mouseleave", () => tip.style.display = "none");
   });
-  const my = yOfAlt(a.median_alt);
+  const med = aspectView ? a.median_eq : a.median_alt, my = yOfAlt(med);
   el("line", { x1: m.l, x2: m.l + iw, y1: my, y2: my, stroke: "var(--ink)", "stroke-dasharray": "2 3" }, svg);
-  el("text", { x: m.l + iw - 2, y: my - 4, "text-anchor": "end", style: "fill:var(--ink)" }, svg).textContent = `median ${fmt(a.median_alt)} m`;
+  el("text", { x: m.l + iw - 2, y: my - 4, "text-anchor": "end", style: "fill:var(--ink)" }, svg).textContent = `median ${fmt(med)} m${aspectView ? " equivalent" : ""}`;
 
   // Above/below brackets, then the draggable snow line (snaps to band boundaries).
   const ty = Math.max(m.t, Math.min(m.t + ih, yOfAlt(thr)));
@@ -1266,7 +1281,7 @@ function openRun(r) {
   }
   const zs = pts.map(p => p[2]), top = Math.max(...zs), bottom = Math.min(...zs);
   const steepest = Math.max(...steps.map(t => t.g));
-  const g = GRADES[gradeIndex(r.d)], thr = +$("#thr").value;
+  const g = GRADES[gradeIndex(r.d)], shift = shiftOf(r), thr = +$("#thr").value + shift;
 
   $("#rName").textContent = r.n || "Unnamed run";
   const chip = $("#rGrade"); chip.textContent = "";
@@ -1299,7 +1314,7 @@ function openRun(r) {
   el("path", { d: `M${line}`, fill: "none", stroke: g.color, "stroke-width": 2.4, "stroke-linejoin": "round" }, svg);
   if (thr > zLo && thr < zHi) {
     el("line", { x1: m.l, x2: m.l + iw, y1: y(thr), y2: y(thr), stroke: "var(--marker)", "stroke-width": 1.6, "stroke-dasharray": "6 4" }, svg);
-    el("text", { x: m.l + iw - 2, y: y(thr) - 5, "text-anchor": "end", style: "fill:var(--marker);font-weight:800" }, svg).textContent = `snow line ${fmt(thr)} m`;
+    el("text", { x: m.l + iw - 2, y: y(thr) - 5, "text-anchor": "end", style: "fill:var(--marker);font-weight:800" }, svg).textContent = `snow line ${fmt(thr)} m${shift > 0 ? " on this face" : ""}`;
   }
   // Gradient strip: one bar per 50 m step, darker when steeper.
   const g0 = m.t + H1 + 18, gMax = Math.max(40, Math.ceil(steepest / 10) * 10);
@@ -1640,7 +1655,7 @@ function runFeatures(list, thr) {
   const features = [];
   list.forEach((r, ri) => {
     const g = GRADES[gradeIndex(r.d)];
-    const b = busyBand("runs", r.i);
+    const b = busyBand("runs", r.i), t = thr + shiftOf(r);
     for (const line of r.c) {
       let piece = [line[0]], state = null;
       const flush = () => { if (piece.length > 1) features.push({ type: "Feature", properties: { a: state ?? -1, i: ri, color: g.color, grade: g.name, name: r.n, hi: r.hi, lo: r.lo, ...(b != null && { b }) }, geometry: { type: "LineString", coordinates: piece } }); };
@@ -1650,11 +1665,11 @@ function runFeatures(list, thr) {
           if (state !== -1) { flush(); piece = [p0]; state = -1; }
           piece.push(p1); continue;
         }
-        const s0 = p0[2] >= thr ? 1 : 0, s1 = p1[2] >= thr ? 1 : 0;
+        const s0 = p0[2] >= t ? 1 : 0, s1 = p1[2] >= t ? 1 : 0;
         if (state === null || state === -1) { if (state === -1) { flush(); piece = [p0]; } state = s0; }
         if (s0 !== s1) {
-          const t = (thr - p0[2]) / (p1[2] - p0[2]);
-          const cross = [p0[0] + t * (p1[0] - p0[0]), p0[1] + t * (p1[1] - p0[1]), thr];
+          const u = (t - p0[2]) / (p1[2] - p0[2]);
+          const cross = [p0[0] + u * (p1[0] - p0[0]), p0[1] + u * (p1[1] - p0[1]), t];
           piece.push(cross); flush(); piece = [cross]; state = s1;
         }
         piece.push(p1);
@@ -1669,7 +1684,8 @@ function runFeatures(list, thr) {
 function areaFeatures(list, thr) {
   return { type: "FeatureCollection", features: list.map(r => {
     const g = GRADES[gradeIndex(r.d)];
-    return { type: "Feature", properties: { a: r.lo >= thr ? 1 : r.hi < thr ? 0 : 2, color: g.color, grade: g.name, name: r.n, km: r.km, hi: r.hi, lo: r.lo },
+    const t = thr + shiftOf(r);
+    return { type: "Feature", properties: { a: r.lo >= t ? 1 : r.hi < t ? 0 : 2, color: g.color, grade: g.name, name: r.n, km: r.km, hi: r.hi, lo: r.lo },
       geometry: { type: "MultiPolygon", coordinates: r.a.map(ring => [ring]) } };
   }) };
 }
