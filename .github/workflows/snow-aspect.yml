@@ -1,0 +1,58 @@
+name: Snow aspect re-fit
+
+# Re-fits the aspect-adjusted snow line's constants (snow_aspect.json) from Météo-France's snow model, over the five
+# most recent complete winters (snow_aspect.py; docs/decisions/020). Opens a pull request only when the line itself
+# (intercept, slope, altitude range) changes; merging it deploys the site with the new constants. The window holds
+# complete winters only, so the June run is the one that normally changes anything.
+
+on:
+  schedule:
+    - cron: "23 5 1 1,4,6,10 *" # 1 January, April, June and October
+  workflow_dispatch:
+
+permissions:
+  contents: write # push the re-fit branch
+  pull-requests: write # open its pull request
+
+concurrency:
+  group: snow-aspect
+  cancel-in-progress: false
+
+jobs:
+  refit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+      - name: Fit
+        run: uv run python snow_aspect.py | tee fit.log
+      - name: Open a pull request if the line changed
+        run: |
+          keys='{intercept,slope,alt_min,alt_max}'
+          old=$(git show HEAD:snow_aspect.json | jq -c "$keys")
+          new=$(jq -c "$keys" snow_aspect.json)
+          if [ "$old" = "$new" ]; then
+            echo "Unchanged: $new"
+            exit 0
+          fi
+          branch="snow-aspect-refit-$(date -u +%F)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git add snow_aspect.json
+          git commit -m "Re-fit the aspect shift: $old -> $new"
+          git push -u origin "$branch"
+          {
+            echo "Re-fitted from Météo-France's snow model by the Snow aspect re-fit workflow."
+            echo
+            echo "Old: \`$old\`"
+            echo "New: \`$new\`"
+            echo
+            echo '```'
+            cat fit.log
+            echo '```'
+          } > body.md
+          gh pr create --title "Re-fit the aspect shift: A = $(jq .intercept snow_aspect.json) + $(jq .slope snow_aspect.json) x altitude" --body-file body.md
