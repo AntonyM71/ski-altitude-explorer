@@ -65,7 +65,8 @@ def _length(ll) -> float:
 
 def mark_nursery(feats: list[Feature]) -> None:
     """Nursery lifts (magic carpets, rope tows, short drags) and the short greens ending at them are for ski school:
-    kept in the network as links people pass through, but with no pull for laps and not counted as village lifts."""
+    kept in the network as links people pass through, but with no pull for laps and not counted as village lifts.
+    (build() then reopens greens that start at another lift's station: ways through, not nursery slopes.)"""
     def lowest(ll):
         return min((ll[0], ll[-1]), key=lambda c: c[2])
 
@@ -156,6 +157,99 @@ def _piece_len(pts) -> float:
     return sum(math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(pts, pts[1:], strict=False))
 
 
+def station_walks(net: Network, walks: list[Link]) -> list[Link]:
+    """Walks from a lift's top or bottom to another lift's bottom a short walk away, where runs and walks don't
+    already lead there. Never to a lift's top: a walk would cut a lap short where a run already does the job."""
+    adj = defaultdict(list)
+    for e in [*net.links, *walks]:
+        if e.kind in ("run", "walk"):
+            adj[e.a].append(e.b)
+
+    def reach(n):
+        seen, todo = {n}, [n]
+        while todo:
+            for m in adj[todo.pop()]:
+                if m not in seen:
+                    seen.add(m)
+                    todo.append(m)
+        return seen
+
+    at = defaultdict(set)  # station -> the lifts that start or end there
+    bottoms = defaultdict(set)  # lift bottom -> the lifts that start there
+    for e in net.all_lifts:
+        at[e.a].add(e.fi)
+        at[e.b].add(e.fi)
+        bottoms[e.a].add(e.fi)
+    out, reached = [], {}
+    for s in sorted(at):
+        for b in sorted(bottoms):
+            if b == s or bottoms[b] <= at[s]:  # only to another lift's bottom, never back onto its own
+                continue
+            d, rise = net.dist(s, b), net.z[b] - net.z[s]
+            near = d <= P.LIFT_WALK_M and abs(rise) <= P.LIFT_WALK_RISE_M
+            level = d <= P.LIFT_LEVEL_WALK_M and abs(rise) <= P.LIFT_LEVEL_RISE_M
+            if not (near or level):
+                continue
+            if s not in reached:
+                reached[s] = reach(s)
+            if b not in reached[s]:
+                t = station_link_time(d, rise, {net.feats[fi].type for fi in bottoms[b]})
+                out.append(Link(s, b, "walk", None, d, t, t))
+    return out
+
+
+def station_link_time(d: float, rise: float, types: set[str]) -> float:
+    """Pace on a link between lift stations (busyness-network): walked to lifts boarded with skis off, or uphill;
+    otherwise skated or poled at a near-flat run's pace. Mixed lifts count as chairs. ponytail: walked only if every
+    lift starting there is boarded with skis off; with a chair there too, skiers can skate to it."""
+    walked = types <= P.WALKED_TO or rise > P.SKATE_RISE_M
+    return max(P.WALK_S, d / P.WALK_SPEED if walked else d / P.RUN_FLOOR_MS * P.route_effort(0))
+
+
+def dead_end_walks(net: Network, links: list[Link]) -> list[Link]:
+    """A backup for gaps in the map: from each junction with nothing leading on (rides down aside), a walk within
+    DEAD_END_WALK_M: from the end of a run to the nearest lift bottom, from a lift's top to the nearest run start."""
+    ways = defaultdict(int)
+    run_ends, tops, starts = set(), set(), set()
+    for e in links:
+        if e.a != e.b:
+            ways[e.a] += 1
+        if e.kind == "run":
+            run_ends.add(e.b)
+            starts.add(e.a)
+        elif e.kind == "lift":
+            tops.add(e.b)
+    bottoms = {e.a for e in net.lifts}
+    out = []
+    for n in sorted(run_ends | tops):
+        targets = bottoms if n in run_ends else starts - {n}
+        if ways[n] or not targets:
+            continue
+        d, b = min((net.dist(n, b), b) for b in targets)
+        if d <= P.DEAD_END_WALK_M:
+            t = max(P.WALK_S, d / P.WALK_SPEED)
+            out.append(Link(n, b, "walk", None, d, t, t))
+    return out
+
+
+def drop_islands(links: list[Link], lifts: list[Link]) -> list[Link]:
+    """Leave out runs and walks from which no lift bottom can be reached: islands too far from the domain to model."""
+    back = defaultdict(list)
+    for e in links:
+        if e.kind != "download":
+            back[e.b].append(e.a)
+    reach = {e.a for e in lifts}
+    if not reach:
+        return links  # no lifts at all (small test networks): nothing to measure islands against
+    todo = list(reach)
+    while todo:
+        for m in back[todo.pop()]:
+            if m not in reach:
+                reach.add(m)
+                todo.append(m)
+    return [e for e in links if e.kind not in ("run", "walk") or e.b in reach]
+
+
 def build(feats: list[Feature]) -> Network:
     """The network for a domain's features: marks nursery areas, projects to metres, joins and cuts lines, adds walks
     and rides down, and works out each black's committed length."""
@@ -229,13 +323,19 @@ def build(feats: list[Feature]) -> Network:
             if f.kind == "run":
                 if pts[0][2] < pts[-1][2]:
                     a, b = b, a  # downhill
-                t = length / (P.RUN_SPEED[f.grade] * P.flat_speed(f.grad))
+                t = max(P.RUN_S_PER_M * abs(pts[0][2] - pts[-1][2]), length / P.RUN_FLOOR_MS)
                 net.links.append(Link(a, b, "run", fi, length, t, t * P.route_effort(f.grad)))
             else:
                 if pts[0][2] > pts[-1][2]:
                     a, b = b, a  # uphill
-                t = (f.dur or length / P.LIFT_SPEED.get(f.type, P.DEFAULT_LIFT_SPEED)) + P.WAIT_S
+                t = (f.dur or length / f.speed) * P.LIFT_RIDE_FACTOR + P.WAIT_S
                 net.links.append(Link(a, b, "lift", fi, length, t, t))
+    # A nursery green starting at a real lift's station is a way on between lifts, not a nursery slope (known issue
+    # 25): its top joins the station whatever its mapped distance from the lift's end.
+    stations = {x for e in net.links if e.kind == "lift" and not feats[e.fi].nursery for x in (e.a, e.b)}
+    for e in net.links:
+        if e.kind == "run" and feats[e.fi].nursery and e.a in stations and e.a != e.b:
+            feats[e.fi].nursery = False
     net.z = {n: statistics.mean(p[2] for p in v) for n, v in node_pts.items()}
     net.xy = {n: (statistics.mean(p[0] for p in v), statistics.mean(p[1] for p in v)) for n, v in node_pts.items()}
 
@@ -250,10 +350,12 @@ def build(feats: list[Feature]) -> Network:
         for s in finishes:
             if s != lift.a and net.dist(lift.a, s) <= P.LIFT_BOTTOM_M and -30 <= net.z[s] - net.z[lift.a] <= 60:
                 walks.append(Link(s, lift.a, "walk", None, 0, P.WALK_S, P.WALK_S))
+    walks += station_walks(net, walks)
+    walks += dead_end_walks(net, net.links + walks)
     # Enclosed lifts can be ridden down on the way home in the evening (never for laps or in the morning).
     downs = [Link(lift.b, lift.a, "download", lift.fi, lift.len, lift.t, lift.route_t)
              for lift in net.all_lifts if feats[lift.fi].type in P.DOWNLOAD_LIFTS]
-    net.links += walks + downs
+    net.links = drop_islands(net.links + walks + downs, net.all_lifts)
     for e in net.links:
         net.out_links[e.a].append(e)
         net.in_links[e.b].append(e)

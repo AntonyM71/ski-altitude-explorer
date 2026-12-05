@@ -36,22 +36,17 @@ export function network(structure) {
   return { structure, N, L, z: structure.z, outs, ins, lifts, sectorOf: (lift) => structure.lifts[lift].sector };
 }
 
-/** A binary min-heap of (distance, node). */
+/** A binary min-heap of (distance, node), in typed arrays of a fixed capacity. */
 export class Heap {
-  constructor() {
-    this.d = [];
-    this.n = [];
+  constructor(capacity) {
+    this.d = new Float64Array(capacity);
+    this.n = new Int32Array(capacity);
+    this.size = 0;
     this.lastDist = 0;
   }
-  get size() {
-    return this.d.length;
-  }
   push(dist, node) {
-    const d = this.d;
-    const n = this.n;
-    let i = d.length;
-    d.push(dist);
-    n.push(node);
+    const { d, n } = this;
+    let i = this.size++;
     while (i > 0) {
       const p = (i - 1) >> 1;
       if (d[p] <= dist) break;
@@ -64,15 +59,14 @@ export class Heap {
   }
   /** Removes the nearest node; its distance is left in lastDist. */
   pop() {
-    const d = this.d;
-    const n = this.n;
+    const { d, n } = this;
     const topD = d[0];
     const topN = n[0];
-    const lastD = d.pop();
-    const lastN = n.pop();
-    if (d.length) {
+    const len = --this.size;
+    if (len) {
+      const lastD = d[len];
+      const lastN = n[len];
       let i = 0;
-      const len = d.length;
       for (;;) {
         let c = 2 * i + 1;
         if (c >= len) break;
@@ -90,6 +84,22 @@ export class Heap {
   }
 }
 
+/** Adjacency in flat typed arrays, in the order of outs or ins: each junction's links and the junction each leads to. */
+const flat = (net, reverse) => {
+  const key = reverse ? "_flatIns" : "_flatOuts";
+  if (net[key]) return net[key];
+  const lists = reverse ? net.ins : net.outs;
+  const start = new Int32Array(net.N + 1);
+  for (let n = 0; n < net.N; n++) start[n + 1] = start[n] + lists[n].length;
+  const link = new Int32Array(start[net.N]);
+  const to = new Int32Array(start[net.N]);
+  lists.forEach((is, n) => is.forEach((i, j) => {
+    link[start[n] + j] = i;
+    to[start[n] + j] = reverse ? net.L[i].a : net.L[i].b;
+  }));
+  return (net[key] = { start, link, to });
+};
+
 /**
  * Quickest routes from any of the sources, or (reverse) to any of them.
  * @param {ReturnType<typeof network>} net
@@ -99,25 +109,28 @@ export class Heap {
  * @returns {{best: Float64Array, prev: Int32Array}}  time and the last link on the route, by junction
  */
 export function routes(net, sources, times, reverse = false) {
-  const { N, L } = net;
+  const { N } = net;
+  const { start, link, to } = flat(net, reverse);
   const best = new Float64Array(N).fill(Infinity);
   const prev = new Int32Array(N).fill(-1);
-  const h = new Heap();
+  const cap = link.length + sources.length; // each junction relaxes its links once
+  if (!(net._heap?.d.length >= cap)) net._heap = new Heap(cap);
+  const h = net._heap;
+  h.size = 0;
   for (const s of sources) {
     best[s] = 0;
     h.push(0, s);
   }
-  const adj = reverse ? net.ins : net.outs;
   while (h.size) {
     const n = h.pop();
     const d = h.lastDist;
     if (d > best[n]) continue;
-    for (const i of adj[n]) {
-      const m = reverse ? L[i].a : L[i].b;
-      const nd = d + times[i];
+    for (let j = start[n]; j < start[n + 1]; j++) {
+      const m = to[j];
+      const nd = d + times[link[j]];
       if (nd < best[m]) {
         best[m] = nd;
-        prev[m] = i;
+        prev[m] = link[j];
         h.push(nd, m);
       }
     }
