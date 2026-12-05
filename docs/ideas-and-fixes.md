@@ -10,6 +10,7 @@ Ideas for the busyness model to come back to, fixes to make in the map data, and
   - **Data:** a run's line gives its direction of travel, not the way the slope faces; they differ on traverses. A terrain model would give the true aspect.
   - **Expected effect:** it favours the Face de Bellevarde over Joseray (both east-facing, Joseray about 340 m lower). It doesn't separate Luc Alphand from Briance ([known issue 3](known-issues.md#mismatches-with-observations); both face north-east at about 1,650 m), and slightly penalises Piste M (west) against Piste L (north).
   - **Needed:** observations of runs that are slushy or icy late in the day.
+  - **Since [020](decisions/020-snow-by-aspect.md):** Météo-France's snow model puts a number on it. South faces hold snow like north faces 400–650 m lower, and each run has an equivalent altitude. 020 is for the piste map and resort stats first; the model may use it later.
 
   [009](decisions/009-commuting.md)
 - **A lift's pull should reflect where it takes you, not just its capacity.** The old Pontillas standing gondola at Serre Chevalier was rarely busy: it went somewhere less useful than the Casse du Bœuf six-seater beside it. Locals' first lift and lapping skiers choose by capacity alone. Pull could also weigh how much skiing, or how many onward lifts, a lift's top leads to. [006](decisions/006-laps-flow.md)
