@@ -1,9 +1,12 @@
 # 020. Snow by aspect: an equivalent altitude for every run
 
-**Status:** Open. The evidence is in; how the site shows it is still to be chosen.
+**Status:** Proposed: accepted once deployed.
 
 **Code:**
-- [prototypes/snow_aspect.py](../../prototypes/snow_aspect.py): snow lines by aspect from Météo-France's snow model, and the fit below.
+- [snow_aspect.py](../../snow_aspect.py): snow lines by aspect from Météo-France's snow model, A per massif, and A's line against altitude, written to [snow_aspect.json](../../snow_aspect.json).
+- [.github/workflows/snow-aspect.yml](../../.github/workflows/snow-aspect.yml): the quarterly re-fit, by pull request.
+- [build_stats.py](../../build_stats.py) (`run_fraction`, `area_fraction`, `a_for`, `shift_bins`): each run's aspect fraction, each domain's A, and piste km by equivalent altitude.
+- [index.html](../../index.html) (`aspectOn`, `histOf`, `shiftOf`): the "Adjust for aspect" checkbox.
 - [prototypes/snow_aspect_runs.py](../../prototypes/snow_aspect_runs.py): each run's aspect and equivalent altitude, and how chosen runs rank in their domain.
 
 ## Context
@@ -71,14 +74,40 @@ The owner recalls these runs as icy or in good condition ([observations.md](../o
 - **The test is small.** Val Thorens tests aspect cleanly; Serre Chevalier tests altitude. Montgenèvre's Pharo and Vallon point the same way as Val Thorens. No observation yet covers a south-facing run in good condition, or an icy north face.
 - **Ice has other causes.** Traffic scrapes steep pitches to ice whichever way they face, and Grande Gargouille is a black. The 40° data could show whether steepness adds to the sun's effect.
 
+## A against latitude and altitude
+
+The site covers ski areas from Spain to Norway, and France spans only 42.4–46.3°N, so A had to come from something every domain has. Figures are for the 35 Alpine and Pyrenean massifs, with latitudes taken as approximate massif centres (Météo-France publishes no massif outlines).
+
+| A against | All massifs | Alps | Pyrenees |
+|---|---|---|---|
+| Latitude | r = +0.12 | −0.44 | −0.74 |
+| Middle of the massif's altitude span | **r = +0.68**, +18 m per 100 m | +0.63 | +0.74 |
+| The massif's highest point | +0.56 | +0.47 | +0.68 |
+| The typical north-facing snow line | +0.02 | +0.26 | +0.48 |
+
+- **Latitude says nothing within France.** The Pyrenees' strong figure is really west to east: the Atlantic end has the smallest A (Pays-Basque 126 m, Aspe-Ossau 191 m) and the Mediterranean end the largest (Andorra 431 m). Sun geometry does make A fall with latitude: the extra clear-sky sun on a south face is about 10% more at 37° than at 45°, and about half as much at 61–63°. But that is a prediction outside the data, not a measurement.
+- **A rises with a massif's altitude.** The wet outer Alps and the Atlantic Pyrenees sit low (126–330 m), and the high, dry inner southern Alps high (430–640 m). Mont-Blanc is the exception: the highest massif, but 356 m. A probable cause, not tested: where the air is cold and dry, sunshine does most of the melting and favours south faces; where it is warm and wet, warm air and rain melt every face alike.
+- **It holds for ski areas' own medians.** 74 French ski areas in 32 massifs were assigned to their massif by hand, leaving out those on massif borders. Against each area's median piste altitude, A = 18 + 0.195 × median (r = 0.51), almost the same line as the massif fit. Applied to those areas, the massif line's mean error is −1 m and its typical error 84 m: no worse than a line fitted on the areas themselves. The misses are climate: La Pierre Saint-Martin (Atlantic) has A = 126 m against about 360 m predicted, and the Queyras 640 m against about 420 m.
+
+## Decision
+
+- **"Adjust for aspect"**, a checkbox beside the snow line, on by default. With it on, the snow line is the snow line on north faces.
+  - **Stats:** the km above the snow line count each piste at its north-face equivalent altitude.
+  - **Histogram:** it becomes "Piste km by north-face equivalent altitude".
+  - **Map and run profile:** each run's snow line is raised by its own shift.
+  - **Links:** unticking it adds `aspect=0`.
+- **A piste's shift is A × f.**
+  - f = (1 − cos aspect) ÷ 2 runs from 0 for a north face to 1 for a south face. It comes from the vector sum of a run's downhill segments, so bends and switchbacks don't add noise. A piste area's f comes from its highest outline vertex to its lowest. A flat run, or one without usable elevations, gets 0.5. In the southern hemisphere aspect is measured from south: that sets which faces are shady, not how strong the effect is.
+  - A = intercept + slope × the domain's median piste altitude, with no latitude term (the owner's decision). The altitude is held to the range the fit covers, so A never extrapolates. The fit on 2026-12-05 gave A = 49 + 0.164 × altitude over 1,054–2,676 m, so A runs from 222 to 488 m.
+  - A sub-area has its own median, so its own A: Val Thorens shifts the same run more (A = 456 m) than Les Trois Vallées does (404 m).
+- **The build shifts altitude bins,** not segments. Each run's bins move down by f × A, each band's length split between the two bands it then straddles. This gives `hist_eq`, `gh_eq` and `median_eq` beside `hist`, `gh` and `median_alt`, and the stats file grows from 2.6 to 4.0 MB.
+- **The constants are re-fitted quarterly** over the five most recent complete winters (December to April). A pull request opens only when the line changes, so normally only the June run changes anything.
+
 ## Open
 
-- **How the site shows it.** Some options:
-  - **An aspect-adjusted snow line.** The slider sets the snow line on north faces, and other faces need A × (1 − cos aspect) ÷ 2 more altitude to count. The piste map's fading and the km above the snow line would both follow it, and the rest of the build stays as it is.
-  - **An equivalent-altitude histogram.** Bin piste km by equivalent altitude instead of altitude, or alongside it.
-  - **A stat of its own:** piste km by aspect for each domain, such as a compass rose, or the share of piste facing north.
-- **Where the shift is measured.** The build measures by segment, and a single segment's direction is noisy on bends and switchbacks. Run-level or smoothed aspect would be steadier.
-- **Worldwide.** The data covers France and Andorra, but the site covers every ski area. Elsewhere, A could come from the latitude, with French massifs as the reference, or from sun geometry. In the southern hemisphere, the sunny faces point north, so aspect counts from the south.
+- **Climate.** Altitude leaves a typical error of 84 m in A, mostly wet against dry ranges. A sunshine or cloud climatology could add it, worldwide.
+- **Beyond France.** Nothing measures A outside France and Andorra. Copernicus's pan-European 20 m snow cover (from 2016) with a terrain model could measure snow lines by aspect in the Scandes or the Sierra Nevada.
+- **A stat of its own:** piste km by aspect for each domain, such as a compass rose, or the share of piste facing north.
 - **Time of day.** The data is daily, but morning ice and afternoon slush depend on when a slope gets the sun: east faces soften first, west faces last. Sun geometry from aspect, steepness and latitude would give each run a softening time, with no further data.
 - **True aspect.** A run's line gives its direction of travel, which on traverses differs from the way the slope faces. A terrain model would give the true aspect.
 - **The busyness model, later.** Equivalent altitude could replace a lift's top altitude in the altitude preference (`ALT_RATIO`, [019](019-committed-laps.md)), or drive the penalty for low, sun-facing runs in [ideas-and-fixes.md](../ideas-and-fixes.md).

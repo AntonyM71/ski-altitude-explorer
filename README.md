@@ -10,7 +10,7 @@ A resort can advertise 250 km of pistes that are mostly low, while a smaller one
 
 The page is split in two.
 
-**Left: every domain that matches your filters** (region, countries, minimum size, linked domains, piste grades)
+**Left: every domain that matches your filters** (region, countries, minimum size, linked domains, piste grades, and "Adjust for aspect", on by default)
 
 - **Size against high piste**: total piste km against km above the snow line, on one square scale so the diagonal is a true 45°. Dots are coloured by median altitude, and dotted lines mark 25%, 50% and 75% of piste above the snow line. Scroll to zoom, drag to pan.
 - **Index**: the same domains ranked by km above the snow line, with an altitude profile strip per row.
@@ -19,7 +19,7 @@ The page is split in two.
 
 - **Title card**: km above the snow line, share, measured km, median altitude and top lift.
 - **Piste map** (MapLibre): pistes in grade colours, faded below the snow line, over altitude-coloured relief with hillshading. Lifts are drawn in piste-map convention. Click a piste for its elevation and gradient profile.
-- **Piste km by altitude**: a histogram in 100 m bands, as one total or stacked by grade. Drag the orange line to move the snow line.
+- **Piste km by altitude**: a histogram in 100 m bands, as one total or stacked by grade. With "Adjust for aspect" on it becomes **Piste km by north-face equivalent altitude**. Drag the orange line to move the snow line.
 
 On a computer the piste map fills the page behind frosted glass windows. Each window can be minimised to its title bar or expanded to full screen, and the map's own expand button moves the other windows aside. The snow line can be changed from any expanded view.
 
@@ -41,7 +41,11 @@ Elevation spikes, where a segment is steeper than about 63°, and implausible ne
 
 **Grades** map OpenSkiMap's difficulty onto European colours: novice is green, easy blue, intermediate red, and advanced, expert or extreme black. Anything else is ungraded. North American and Japanese conventions differ, so a blue there isn't the same as a blue in the Alps.
 
-**The snow line** is a single altitude. It doesn't account for slope aspect, latitude, glaciers or snowmaking, and snowmaking isn't in the data.
+**The snow line** is a single altitude. With "Adjust for aspect" on (the default), it is the snow line on north faces, and each piste counts at its north-face equivalent altitude ([decision 020](docs/decisions/020-snow-by-aspect.md)):
+
+- **A piste's shift** is A × (1 − cos aspect) ÷ 2. Aspect comes from the direction of the run's downhill segments, measured from north (from south in the southern hemisphere), so a south face drops by A and an east or west face by half of it.
+- **A** is how much higher a south face's snow line sits than a north face's. It rises with a domain's median piste altitude: A = 49 + 0.164 × altitude, held to 1,054–2,676 m, so 222–488 m. The line is fitted to Météo-France's snow model (*Données de Modèle de Simulation Nivologique*, Licence Ouverte 2.0) by `snow_aspect.py`, and re-fitted quarterly.
+- **What it leaves out:** glaciers, snowmaking, time of day, and climate beyond altitude.
 
 ### Why sizes differ from resort brochures
 
@@ -72,9 +76,11 @@ You need [uv](https://docs.astral.sh/uv/).
 
 ```sh
 uv run python fetch.py          # download OpenSkiMap runs, ski areas and lifts into data/raw/ (about 1 GB, once)
-uv run python build_stats.py    # build data/ski_area_stats.json and data/runs/ (about a minute)
+uv run python build_stats.py    # build data/ski_area_stats.json and data/runs/ (about two minutes)
 uv run python -m http.server    # then open http://localhost:8000/
 ```
+
+`build_stats.py` reads the committed `snow_aspect.json`; `uv run python snow_aspect.py` re-fits it (optional, about 70 MB of downloads).
 
 `fetch.py` reuses files it has already downloaded. Pass `--force` to download them again. If the connection drops partway through a file, it retries that file up to five times. OpenSkiMap rebuilds its exports daily, so there's no need to re-download often.
 
@@ -83,12 +89,14 @@ uv run python -m http.server    # then open http://localhost:8000/
 | File | What it does |
 |---|---|
 | `fetch.py` | Downloads `runs.geojson`, `ski_areas.geojson` and `lifts.geojson` from `tiles.openskimap.org` into `data/raw/`. |
-| `build_stats.py` | Streams the GeoJSON line by line. It writes `data/ski_area_stats.json` (about 2.4 MB): for each area, its altitude histogram, per-grade histograms, sub-area parent, region, top lift and other figures. It also writes `data/runs/<area id>.json` (34 MB in total), the simplified run and lift lines the map loads for one domain at a time. |
+| `build_stats.py` | Streams the GeoJSON line by line. It writes `data/ski_area_stats.json` (about 4 MB): for each area, its altitude histogram, per-grade histograms, the same by north-face equivalent altitude, sub-area parent, region, top lift and other figures. It also writes `data/runs/<area id>.json` (34 MB in total), the simplified run and lift lines the map loads for one domain at a time. |
+| `snow_aspect.py`, `snow_aspect.json` | The aspect-adjusted snow line's constants: `snow_aspect.py` downloads Météo-France's snow model into `data/nivo/` and fits A against altitude; `snow_aspect.json` is the committed result the build reads. |
 | `index.html` | The whole site: a static page with no build step. It loads MapLibre GL from unpkg and fonts from Google Fonts. |
 | `.github/workflows/deploy.yml` | Rebuilds and deploys to GitHub Pages, adding the last published busyness set if there is one. |
 | `busyness/` | The busyness model's structure half (Python): for each domain with at least 30 km of piste and 5 lifts, its run and lift network, villages and sectors, written to `data/busy/<domain id>.json`. See [busyness/README.md](busyness/README.md). |
 | `busyness-engine/` | The busyness model's behaviour half (JavaScript, no build step): a simulated day of skiers lapping, commuting and going home, and the views taken from it. It runs in the browser when a visitor turns on the experimental overlay, and in Node for tests (`node --test`, including the observation checks). `bin/run.mjs` prints a domain's busiest runs and lifts; `bin/diagnose.mjs` writes charts of the model's state; `bin/mapdiff.mjs [domain names]` writes `data/mapdiff.html`, maps of the overlay before (the last commit's engine) and after (the working copy), for every model change. |
 | `.github/workflows/busyness.yml` | Weekly: rebuilds changed domains' structure files and publishes the set as assets of the `busyness-latest` release, then triggers a deploy. |
+| `.github/workflows/snow-aspect.yml` | Quarterly: re-runs `snow_aspect.py` and opens a pull request if the fitted line changed. |
 | `.github/workflows/test.yml` | On every push and pull request: `ruff`, `pytest` and the engine's tests. |
 | `prototypes/busyness_review.html` | A review map for checking the busyness model: open `?d=<domain id>` on a local server from the repository root. |
 | `openspec/` | Specifications ([OpenSpec](https://openspec.dev/)): what the busyness model must do, and changes to it. |
@@ -111,7 +119,7 @@ Each run downloads the OpenSkiMap data, runs `build_stats.py`, copies `index.htm
 
 The raw OpenSkiMap download is cached for the current ISO week, so pushes during the week reuse it instead of downloading about 1 GB again. The Monday run falls in a new week and fetches fresh data. A build that runs for more than 45 minutes is stopped.
 
-Pages can be shared with their current view: the address bar keeps the selected domain, snow line, filters, grade switches, histogram view, sort, plot zoom and map position in the query string, and the **Share** button copies that link (or opens the share sheet on phones).
+Pages can be shared with their current view: the address bar keeps the selected domain, snow line, aspect adjustment, filters, grade switches, histogram view, sort, plot zoom and map position in the query string, and the **Share** button copies that link (or opens the share sheet on phones).
 
 ## Known issues and next steps
 
