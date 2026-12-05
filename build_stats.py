@@ -23,6 +23,8 @@ RAW = ROOT / "data" / "raw"
 OUT = ROOT / "data" / "ski_area_stats.json"
 RUNS_OUT = ROOT / "data" / "runs"
 DOMAINS_OUT = ROOT / "data" / "domains.json"
+# The aspect shift's line against altitude, fitted by snow_aspect.py (decision 020). Required: the build stops without it.
+ASPECT = json.loads((ROOT / "snow_aspect.json").read_text(encoding="utf-8"))
 SIMPLIFY_M = 30  # keep a vertex at least every 30 m along a run (or on a 15 m climb)
 
 BIN = 100  # metres
@@ -100,6 +102,68 @@ def segments(coords):
         if abs(z1 - z0) > max(50, 2 * d):  # spike: steeper than ~63 degrees
             continue
         yield d, (z0 + z1) / 2
+
+
+def aspect_fraction(dx, dy, lat):
+    """How sunny a slope is, from its downhill direction (metres east, north): 0 facing the pole, 1 the equator.
+
+    (1 - cos aspect) / 2, with aspect measured from north (from south in the southern hemisphere); 0.5 if unknown.
+    """
+    if dx == 0 and dy == 0:
+        return 0.5
+    bearing = math.atan2(dx, dy) - (0 if lat >= 0 else math.pi)
+    return (1 - math.cos(bearing)) / 2
+
+
+def run_fraction(lines):
+    """A run's aspect fraction, from the vector sum of its descending segments."""
+    sx = sy = 0.0
+    lat = next((ln[0][1] for ln in lines if ln), 0)
+    for ln in lines:
+        for (x0, y0, *z0), (x1, y1, *z1) in zip(ln, ln[1:], strict=False):
+            if z0 and z1 and z0[0] is not None and z1[0] is not None and z1[0] < z0[0]:
+                sx += (x1 - x0) * math.cos(math.radians(y0)) * 111_320
+                sy += (y1 - y0) * 110_540
+    return aspect_fraction(sx, sy, lat)
+
+
+def area_fraction(rings):
+    """A piste area's aspect fraction, from its highest outline vertex to its lowest."""
+    pts = [c for ring in rings for c in ring if len(c) > 2 and c[2] is not None and c[2] >= MIN_ELE]
+    if not pts:
+        return 0.5
+    hi, lo = max(pts, key=lambda c: c[2]), min(pts, key=lambda c: c[2])
+    return aspect_fraction((lo[0] - hi[0]) * math.cos(math.radians(hi[1])) * 111_320, (lo[1] - hi[1]) * 110_540, hi[1])
+
+
+def a_for(median_alt, cfg):
+    """A domain's aspect shift A (metres) from its median altitude, held to the altitudes the fit covers."""
+    return cfg["intercept"] + cfg["slope"] * min(max(median_alt, cfg["alt_min"]), cfg["alt_max"])
+
+
+def shift_bins(bins, s):
+    """Altitude bins moved down by s metres, each band's length split between the two bands it then straddles."""
+    out = Counter()
+    for z, m in bins.items():
+        lo = z - s
+        b0 = math.floor(lo / BIN) * BIN
+        share = (b0 + BIN - lo) / BIN
+        out[b0] += m * share
+        if share < 1:
+            out[b0 + BIN] += m * (1 - share)
+    return out
+
+
+def eq_fields(bins_eq, grade_bins_eq, a):
+    """The stats fields for piste km by north-face equivalent altitude, for a domain whose aspect shift is a."""
+    hist = {z: m / 1000 for z, m in sorted(bins_eq.items())}
+    return {
+        "aa": round(a),
+        "median_eq": round(weighted_median(hist, sum(hist.values()))),
+        "hist_eq": {str(z): round(km, 3) for z, km in hist.items() if km >= 0.0005},
+        "gh_eq": {str(g): {str(z): round(m / 1000, 2) for z, m in sorted(c.items()) if m >= 5}
+                  for g, c in sorted(grade_bins_eq.items())},
+    }
 
 
 def simplified(coords):
@@ -221,10 +285,11 @@ def main():
             run_bins[int(z // BIN) * BIN] += d
         lo, hi = min(z for _, z in segs), max(z for _, z in segs)
         lines = [ln for ln in map(simplified, lines_of(f["geometry"])) if ln]
-        run_json = json.dumps({"i": short_id(p["id"]), "n": p["name"], "d": p["difficulty"], "c": lines},
-                              ensure_ascii=False, separators=(",", ":"))
+        f_sun = run_fraction(lines_of(f["geometry"]))
+        run_json = json.dumps({"i": short_id(p["id"]), "n": p["name"], "d": p["difficulty"], "f": round(f_sun, 3),
+                               "c": lines}, ensure_ascii=False, separators=(",", ":"))
         grade = GRADE.get(p["difficulty"], 4)
-        run_info.append((areas, grade, run_bins, lo, hi, run_json))
+        run_info.append((areas, grade, run_bins, lo, hi, run_json, f_sun))
         index_ends(ends, f["geometry"], areas)
         counted_lines.extend(LineString([(c[0], c[1]) for c in ln]) for ln in lines if len(ln) >= 2)
         for a in areas:
@@ -236,9 +301,9 @@ def main():
     # Piste areas with no run line along them are counted too, with an estimated length.
     area_lines = defaultdict(list)  # area id -> JSON strings of its area-only pistes
     area_only = set()  # their feature ids, so their outlines can link resorts
-    for f, areas, run_bins, grade, lo, hi, area_json in area_pistes(piste_areas, counted_lines, skipped):
+    for f, areas, run_bins, grade, lo, hi, area_json, f_sun in area_pistes(piste_areas, counted_lines, skipped):
         area_only.add(f["properties"]["id"])
-        run_info.append((areas, grade, run_bins, lo, hi, None))
+        run_info.append((areas, grade, run_bins, lo, hi, None, f_sun))
         index_outline(ends, f["geometry"], areas)
         for a in areas:
             area_lines[a].append(area_json)
@@ -246,12 +311,23 @@ def main():
         for pair in combinations(areas, 2):
             shared[pair] += 1
 
-    for areas, grade, run_bins, lo, hi, _ in run_info:
+    for areas, grade, run_bins, lo, hi, _, _ in run_info:
         for a in areas:
             bins[a].update(run_bins)
             grade_bins[a][grade].update(run_bins)
             r = alt_range.setdefault(a, [lo, hi])
             r[0], r[1] = min(r[0], lo), max(r[1], hi)
+
+    # Piste km by north-face equivalent altitude: each run moved down by its aspect fraction x its area's A, which
+    # comes from the area's median altitude (decision 020).
+    a_of = {a: a_for(weighted_median(hist_km(b), sum(b.values()) / 1000), ASPECT) for a, b in bins.items()}
+    bins_eq = defaultdict(Counter)
+    grade_bins_eq = defaultdict(lambda: defaultdict(Counter))
+    for areas, grade, run_bins, _, _, _, f_sun in run_info:
+        for a in areas:
+            shifted = shift_bins(run_bins, f_sun * a_of[a])
+            bins_eq[a].update(shifted)
+            grade_bins_eq[a][grade].update(shifted)
 
     # Sub-area detection: B's parent is the largest A that holds most of B's runs.
     parent = {}
@@ -321,6 +397,7 @@ def main():
             # Per-grade km by band (grade index -> band -> km), for the grade filters.
             "gh": {str(g): {str(z): round(m / 1000, 2) for z, m in sorted(c.items()) if m >= 5}
                    for g, c in sorted(grade_bins[aid].items())},
+            **eq_fields(bins_eq[aid], grade_bins_eq[aid], a_of[aid]),
         })
 
     # Linked sets become synthetic domains; their members become its sub-areas.
@@ -346,7 +423,8 @@ def main():
     if len(out) < 3000 or not any(a["name"] == "Les Trois Vallées" for a in out):
         raise SystemExit(f"sanity check failed: only {len(out)} ski areas, or Les Trois Vallées missing")
 
-    doc = {"bin": BIN, "built": date.today().isoformat(), "regions": REGIONS, "countries": dict(sorted(country_names.items())), "areas": out}
+    doc = {"bin": BIN, "built": date.today().isoformat(), "regions": REGIONS, "countries": dict(sorted(country_names.items())),
+           "aspect": {k: ASPECT[k] for k in ("intercept", "slope", "alt_min", "alt_max", "fitted")}, "areas": out}
     OUT.write_text(json.dumps(doc, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print(f"wrote {len(out)} ski areas to {OUT} ({OUT.stat().st_size / 1e6:.1f} MB)")
 
@@ -410,7 +488,7 @@ def in_metres(g):
 
 
 def area_pistes(piste_areas, counted_lines, skipped):
-    """Yield (feature, areas, bins, grade, lo, hi, json) for each piste area no counted run runs along.
+    """Yield (feature, areas, bins, grade, lo, hi, json, aspect fraction) for each piste area no counted run runs along.
 
     Its length is the long side of the strip with the same area and perimeter, which on areas that do have a
     run along them comes out at 1.03x the run's length (95% within 25%). The length is spread evenly over the
@@ -447,9 +525,11 @@ def area_pistes(piste_areas, counted_lines, skipped):
                 run_bins[b] += length * (min(hi, b + BIN) - max(lo, b)) / (hi - lo)
         p = f["properties"]
         rings = [[[round(c[0], 5), round(c[1], 5)] for c in ring] for ring in outline_of(f["geometry"])]
-        area_json = json.dumps({"n": p["name"], "d": p["difficulty"], "a": rings, "lo": round(lo), "hi": round(hi), "km": round(length / 1000, 2)},
+        f_sun = area_fraction(outline_of(f["geometry"]))
+        area_json = json.dumps({"n": p["name"], "d": p["difficulty"], "a": rings, "lo": round(lo), "hi": round(hi),
+                                "km": round(length / 1000, 2), "f": round(f_sun, 3)},
                                ensure_ascii=False, separators=(",", ":"))
-        yield f, areas, run_bins, GRADE.get(p["difficulty"], 4), lo, hi, area_json
+        yield f, areas, run_bins, GRADE.get(p["difficulty"], 4), lo, hi, area_json, f_sun
 
 
 def area_lines_of(a, parent, area_lines):
@@ -539,20 +619,26 @@ def linked_domain(members, by_id, parent, run_info, lift_info):
     member_ids = set(members)
     bins, grade_bins, runs, lifts = Counter(), defaultdict(Counter), [], []
     lo, hi, lift_top = math.inf, -math.inf, None
-    for areas, grade, run_bins, rlo, rhi, run_json in run_info:
-        if any(top_of(parent, a) in member_ids for a in areas):
-            bins.update(run_bins)
-            grade_bins[grade].update(run_bins)
-            lo, hi = min(lo, rlo), max(hi, rhi)
-            if run_json:
-                runs.append(run_json)
+    mine = [r for r in run_info if any(top_of(parent, a) in member_ids for a in r[0])]
+    for _, grade, run_bins, rlo, rhi, run_json, _ in mine:
+        bins.update(run_bins)
+        grade_bins[grade].update(run_bins)
+        lo, hi = min(lo, rlo), max(hi, rhi)
+        if run_json:
+            runs.append(run_json)
     for areas, ltop, lift_json in lift_info:
         if any(top_of(parent, a) in member_ids for a in areas):
             lifts.append(lift_json)
             if ltop is not None:
                 lift_top = ltop if lift_top is None else max(lift_top, ltop)
-    hist = {z: m / 1000 for z, m in sorted(bins.items())}
+    hist = hist_km(bins)
     total = sum(hist.values())
+    a_val = a_for(weighted_median(hist, total), ASPECT)
+    bins_eq, grade_bins_eq = Counter(), defaultdict(Counter)
+    for _, grade, run_bins, _, _, _, f_sun in mine:
+        shifted = shift_bins(run_bins, f_sun * a_val)
+        bins_eq.update(shifted)
+        grade_bins_eq[grade].update(shifted)
     names = list(dict.fromkeys(a["name"] for a in ms if a["name"]))
     name = next((LINKED_NAMES[nm] for nm in names if nm in LINKED_NAMES), None)
     if not name:
@@ -571,7 +657,7 @@ def linked_domain(members, by_id, parent, run_info, lift_info):
         "parent": None,
         "pass_network": False,
         "linked": [a["name"] or "(unnamed)" for a in ms],
-        "runs": sum(1 for areas, *_ in run_info if any(top_of(parent, a) in member_ids for a in areas)),
+        "runs": len(mine),
         "km": round(total, 2),
         "osm_km": round(sum(a["osm_km"] for a in ms), 2),
         "min_alt": round(lo),
@@ -580,9 +666,15 @@ def linked_domain(members, by_id, parent, run_info, lift_info):
         "median_alt": round(weighted_median(hist, total)),
         "hist": {str(z): round(km, 3) for z, km in hist.items()},
         "gh": {str(g): {str(z): round(m / 1000, 2) for z, m in sorted(c.items()) if m >= 5} for g, c in sorted(grade_bins.items())},
+        **eq_fields(bins_eq, grade_bins_eq, a_val),
         "_runs": runs,
         "_lifts": lifts,
     }
+
+
+def hist_km(bins):
+    """Altitude bins in metres as {band: km}, lowest band first."""
+    return {z: m / 1000 for z, m in sorted(bins.items())}
 
 
 def weighted_median(hist, total):
