@@ -58,7 +58,7 @@
   - update the header comment.
 
   Verify: the YAML parses, and the aspect job is unchanged.
-- [ ] 4.2 In `.github/workflows/deploy.yml`, add a step that downloads `snow-cannons-latest` into `data/`, or logs "No snow guns published: building without snowmaking". Add `snow_cannons.py` to the lint step in `test.yml`. Verify: CI passes on the pull request.
+- [x] 4.2 In `.github/workflows/deploy.yml`, add a step that downloads `snow-cannons-latest` into `data/`, or logs "No snow guns published: building without snowmaking". Add `snow_cannons.py` to the lint step in `test.yml`. Verify: CI passes on the pull request.
 
 ## 5. Records
 
