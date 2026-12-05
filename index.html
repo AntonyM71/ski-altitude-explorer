@@ -422,7 +422,7 @@ body.mapmode .maplegend .modalsnow { display: inline-flex; }
     <input id="thr" type="range" min="500" max="3500" step="100" value="2000">
     <output id="thrOut" for="thr">2,000 m</output>
   </div>
-  <label class="pill" title="Count each piste at the altitude where a north face would hold the same snow. The difference grows with the resort's altitude. From Météo-France's snow model."><input id="aspect" type="checkbox" checked> Adjust for aspect</label>
+  <label class="pill" title="Count each piste at the altitude where a north face (a south face in the southern hemisphere) would hold the same snow. The difference grows with the resort's altitude. From Météo-France's snow model."><input id="aspect" type="checkbox" checked> Adjust for aspect</label>
   <div class="find">
     <input id="find" type="search" placeholder="Find a domain or resort" autocomplete="off"
       role="combobox" aria-expanded="false" aria-controls="findList" aria-autocomplete="list" aria-label="Find a domain or resort">
@@ -558,7 +558,7 @@ body.mapmode .maplegend .modalsnow { display: inline-flex; }
     <p>Domains come from OpenSkiMap, which groups resorts into linked areas such as Les Trois Vallées. Some linked domains, such as the Via Lattea, aren't grouped there, so this site joins resorts whose pistes or lifts meet: where a run or lift ends within 30 m of another resort's. With "Linked domains" on, resorts inside a bigger domain are counted as part of it, and lift-pass networks of unlinked valleys, such as Dolomiti Superski, are hidden.</p>
 
     <h3>The snow line</h3>
-    <p>With "Adjust for aspect" on (the default), the snow line is the snow line on north-facing slopes. Sunnier slopes hold snow less well: in Météo-France's snow model, a south face's snow line sits about 220–490 m above a north face's, more in higher, drier ranges. Each piste is counted at the altitude a north face would need for the same snow, using the resort's median altitude to set how strong the effect is. It still doesn't account for glaciers or snowmaking, so treat it as a guide rather than a forecast. Snow model data: Météo-France.</p>
+    <p>With "Adjust for aspect" on (the default), the snow line is the snow line on north-facing slopes (south-facing in the southern hemisphere). Sunnier slopes hold snow less well: in Météo-France's snow model, a south face's snow line sits about 220–490 m above a north face's, more in higher, drier ranges. Each piste is counted at the altitude a north face would need for the same snow, using the resort's median altitude to set how strong the effect is. It still doesn't account for glaciers or snowmaking, so treat it as a guide rather than a forecast. Snow model data: Météo-France.</p>
 
     <h3>Fixing or adding data</h3>
     <p>All pistes and lifts come from <a href="https://www.openstreetmap.org" target="_blank" rel="noopener">OpenStreetMap</a>, via <a href="https://openskimap.org" target="_blank" rel="noopener">OpenSkiMap</a>. If a piste is missing, misnamed or has the wrong grade, you can fix it in OpenStreetMap: the <a href="https://wiki.openstreetmap.org/wiki/Piste_Maps" target="_blank" rel="noopener">piste mapping guide</a> explains how pistes and lifts are tagged, and <a href="https://openskimap.org" target="_blank" rel="noopener">OpenSkiMap</a> explains how its ski areas are built and how to report problems. Changes reach OpenSkiMap within about a day, and this site picks them up at its weekly rebuild.</p>
@@ -1125,9 +1125,9 @@ function drawDetail(a, thr) {
   const above = Object.entries(HK).reduce((s, [z, km]) => s + (+z >= thr ? km : 0), 0);
   const parent = a.parent && DATA.find(p => p.id === a.parent);
   $("#dName").textContent = a.label;
-  const title = aspectView ? "Piste km by north-face equivalent altitude" : "Piste km by altitude";
-  $("#histTitle").textContent = title;
-  $("#histCard .expandbtn").setAttribute("aria-label", `Expand ${title.toLowerCase()}`);
+  // Shaded faces point to the pole: north in the northern hemisphere, south in the southern.
+  const [shady, sunny] = a.lat < 0 ? ["south", "North"] : ["north", "South"];
+  $("#histTitle").textContent = aspectView ? `Piste km by ${shady}-face equivalent altitude` : "Piste km by altitude";
   // A linked domain the build joined from touching resorts names them, up to five.
   const linked = a.linked && `linking ${a.linked.slice(0, 5).join(", ")}${a.linked.length > 5 ? ` and ${a.linked.length - 5} more` : ""}`;
   $("#dWhere").textContent = [a.countries.map(c => COUNTRY_NAMES[c] || c).join(", "), parent && `part of ${parent.label}`, linked].filter(Boolean).join(", ");
@@ -1183,7 +1183,7 @@ function drawDetail(a, thr) {
   } else {
     $("#histNote").className = "";
     $("#histNote").textContent = aspectView
-      ? `South faces count ${fmt(a.aa)} m lower here, east and west half that. Drag the orange line to move the snow line.`
+      ? `${sunny} faces count ${fmt(a.aa)} m lower here, east and west half that. Drag the orange line to move the snow line.`
       : "Each bar is 100 m of altitude. Drag the orange line to move the snow line.";
   }
 
