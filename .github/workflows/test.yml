@@ -3,6 +3,7 @@ name: Tests
 on:
   push:
   pull_request:
+  workflow_dispatch: # the aspect re-fit starts it on its PR branch
 
 permissions:
   contents: read

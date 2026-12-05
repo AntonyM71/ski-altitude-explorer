@@ -13,6 +13,7 @@ on:
 permissions:
   contents: write # push the re-fit branch
   pull-requests: write # open its pull request
+  actions: write # start the tests on the re-fit branch
 
 concurrency:
   group: snow-aspect
@@ -29,7 +30,10 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       - name: Fit
         run: uv run python snow_aspect.py | tee fit.log
-      - name: Open a pull request if the line changed
+      # One fixed branch, force-pushed: a re-run on the same day works, and an unmerged re-fit PR is updated in place
+      # rather than duplicated. PRs opened with GITHUB_TOKEN don't trigger other workflows, so the tests are started
+      # by hand on the branch; their checks show on the PR's commit.
+      - name: Open or update the pull request if the line changed
         run: |
           keys='{intercept,slope,alt_min,alt_max}'
           old=$(git show HEAD:snow_aspect.json | jq -c "$keys")
@@ -38,21 +42,29 @@ jobs:
             echo "Unchanged: $new"
             exit 0
           fi
-          branch="snow-aspect-refit-$(date -u +%F)"
+          branch=snow-aspect-refit
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -c "$branch"
           git add snow_aspect.json
           git commit -m "Re-fit the aspect shift: $old -> $new"
-          git push -u origin "$branch"
+          git push --force origin "$branch"
+          title="Re-fit the aspect shift: A = $(jq .intercept snow_aspect.json) + $(jq .slope snow_aspect.json) x altitude"
           {
             echo "Re-fitted from Météo-France's snow model by the Snow aspect re-fit workflow."
             echo
             echo "Old: \`$old\`"
             echo "New: \`$new\`"
             echo
+            echo "README.md and docs/decisions/020 quote approximate figures; check they still hold."
+            echo
             echo '```'
             cat fit.log
             echo '```'
           } > body.md
-          gh pr create --title "Re-fit the aspect shift: A = $(jq .intercept snow_aspect.json) + $(jq .slope snow_aspect.json) x altitude" --body-file body.md
+          if [ -n "$(gh pr list --head "$branch" --state open --json number --jq '.[].number')" ]; then
+            gh pr edit "$branch" --title "$title" --body-file body.md
+          else
+            gh pr create --head "$branch" --title "$title" --body-file body.md
+          fi
+          gh workflow run test.yml --ref "$branch"

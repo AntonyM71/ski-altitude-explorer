@@ -5,6 +5,7 @@ from datetime import date
 
 import pytest
 
+import snow_aspect
 from snow_aspect import fit_a, fit_line, main, snow_line, winters
 
 
@@ -38,3 +39,20 @@ def test_fit_refuses_too_few_winters(tmp_path):
     out.write_text('{"slope": 0.18}')
     assert main(["--data", str(tmp_path), "--out", str(out), "--no-download"]) == 1
     assert out.read_text() == '{"slope": 0.18}'
+
+
+def test_download_leaves_no_partial_file(tmp_path, monkeypatch):
+    class Broken:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self, *a):
+            raise ConnectionResetError("dropped")
+
+    monkeypatch.setattr(snow_aspect.urllib.request, "urlopen", lambda *a, **k: Broken())
+    with pytest.raises(ConnectionResetError):
+        snow_aspect.download(tmp_path, [2020], date(2026, 12, 5))
+    assert list(tmp_path.iterdir()) == []

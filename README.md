@@ -44,7 +44,7 @@ Elevation spikes, where a segment is steeper than about 63°, and implausible ne
 **The snow line** is a single altitude. With "Adjust for aspect" on (the default), it is the snow line on north faces, and each piste counts at its north-face equivalent altitude ([decision 020](docs/decisions/020-snow-by-aspect.md)):
 
 - **A piste's shift** is A × (1 − cos aspect) ÷ 2. Aspect comes from the direction of the run's downhill segments, measured from north (from south in the southern hemisphere), so a south face drops by A and an east or west face by half of it.
-- **A** is how much higher a south face's snow line sits than a north face's. It rises with a domain's median piste altitude: A = 49 + 0.164 × altitude, held to 1,054–2,676 m, so 222–488 m. The line is fitted to Météo-France's snow model (*Données de Modèle de Simulation Nivologique*, Licence Ouverte 2.0) by `snow_aspect.py`, and re-fitted quarterly.
+- **A** is how much higher a south face's snow line sits than a north face's. It rises with a domain's median piste altitude: A = intercept + slope × altitude, with the altitude held to the range the fit covers. The current line is in [snow_aspect.json](snow_aspect.json) (a south face counts roughly 220–490 m lower). It is fitted to Météo-France's snow model (*Données de Modèle de Simulation Nivologique*, Licence Ouverte 2.0) by `snow_aspect.py`, and re-fitted quarterly.
 - **What it leaves out:** glaciers, snowmaking, time of day, and climate beyond altitude.
 
 ### Why sizes differ from resort brochures

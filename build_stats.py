@@ -116,12 +116,13 @@ def aspect_fraction(dx, dy, lat):
 
 
 def run_fraction(lines):
-    """A run's aspect fraction, from the vector sum of its descending segments."""
+    """A run's aspect fraction, from the vector sum of its descending segments, skipping vertices with bad elevations."""
     sx = sy = 0.0
     lat = next((ln[0][1] for ln in lines if ln), 0)
     for ln in lines:
-        for (x0, y0, *z0), (x1, y1, *z1) in zip(ln, ln[1:], strict=False):
-            if z0 and z1 and z0[0] is not None and z1[0] is not None and z1[0] < z0[0]:
+        good = [c for c in ln if len(c) > 2 and c[2] is not None and c[2] >= MIN_ELE]
+        for (x0, y0, z0, *_), (x1, y1, z1, *_) in zip(good, good[1:], strict=False):
+            if z1 < z0:
                 sx += (x1 - x0) * math.cos(math.radians(y0)) * 111_320
                 sy += (y1 - y0) * 110_540
     return aspect_fraction(sx, sy, lat)

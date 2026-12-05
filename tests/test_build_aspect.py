@@ -46,3 +46,8 @@ def test_shift_bins():
     assert shift_bins(Counter({2000: 100}), 50) == Counter({1900: 50, 2000: 50})
     assert shift_bins(Counter({2000: 100}), 100) == Counter({1900: 100})
     assert sum(shift_bins(Counter({2000: 70, 2100: 30}), 237).values()) == pytest.approx(100)
+
+
+def test_run_fraction_ignores_bad_elevations():
+    # Descends due north; a bogus -9999 vertex off to the east must not bend the direction.
+    assert run_fraction([[[6.0, 45.0, 2100], [6.002, 45.0005, -9999], [6.0, 45.001, 2000]]]) == pytest.approx(0)

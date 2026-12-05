@@ -93,8 +93,13 @@ def download(data, years, today):
         if path.exists() and y != today.year:
             continue
         req = urllib.request.Request(URL.format(y), headers={"User-Agent": "ski-altitude-explorer"})
-        with urllib.request.urlopen(req, timeout=120) as r, open(path, "wb") as f:
-            shutil.copyfileobj(r, f)
+        part = path.with_suffix(".part")  # a dropped download never leaves a truncated year file behind
+        try:
+            with urllib.request.urlopen(req, timeout=120) as r, open(part, "wb") as f:
+                shutil.copyfileobj(r, f)
+            part.replace(path)
+        finally:
+            part.unlink(missing_ok=True)
         print(f"downloaded {path}")
 
 
