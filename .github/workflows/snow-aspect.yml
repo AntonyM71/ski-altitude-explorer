@@ -1,11 +1,17 @@
-name: Snow aspect re-fit
+name: Quarterly data refresh
 
-# Re-fits the aspect-adjusted snow line's constants from Météo-France's snow model, over the five most recent complete
+# Two independent jobs, each publishing a release file that the site deploy downloads; neither needs a code change.
+#
+# refit: re-fits the aspect-adjusted snow line's constants from Météo-France's snow model, over the five most recent complete
 # winters (snow_aspect.py; docs/decisions/020). When the fitted line changes, it publishes snow_aspect.json as an asset
 # of the "snow-aspect-latest" release and triggers a site deploy, which uses it in place of the committed file. No
 # code change or pull request: the committed snow_aspect.json is only the fallback. snow_aspect.py refuses an
 # implausible fit (A outside 150-700 m), which fails this run instead of publishing. The window holds complete winters
 # only, so the June run is the one that normally changes anything.
+#
+# cannons: fetches every snow gun mapped in OpenStreetMap (snow_cannons.py; docs/decisions/021) and publishes
+# snow_cannons.json as an asset of the "snow-cannons-latest" release, every run (OpenStreetMap changes between quarters),
+# then triggers a deploy. snow_cannons.py refuses an implausibly small fetch, which fails this job and keeps the last file.
 
 on:
   schedule:
@@ -64,4 +70,27 @@ jobs:
             --title "Snow aspect constants" --notes-file notes.md
           gh release edit snow-aspect-latest --notes-file notes.md
           gh release upload snow-aspect-latest snow_aspect.json --clobber
+          gh workflow run deploy.yml --ref "${{ github.ref_name }}"
+
+  cannons:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20 # the fetch backs off for up to 7.5 minutes when Overpass is busy
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+      - name: Fetch
+        run: uv run python snow_cannons.py --out snow_cannons.json | tee fetch.log
+      - name: Publish and deploy
+        run: |
+          {
+            echo "Snow guns mapped in OpenStreetMap (man_made=snow_cannon), fetched by the Quarterly data refresh workflow."
+            echo "Not a software release: the site downloads snow_cannons.json when it deploys. © OpenStreetMap contributors, ODbL."
+            echo
+            echo "Fetched $(jq -r .fetched snow_cannons.json): $(jq .count snow_cannons.json) points."
+          } > notes.md
+          gh release view snow-cannons-latest >/dev/null 2>&1 || gh release create snow-cannons-latest --latest=false             --title "Snow guns" --notes-file notes.md
+          gh release edit snow-cannons-latest --notes-file notes.md
+          gh release upload snow-cannons-latest snow_cannons.json --clobber
           gh workflow run deploy.yml --ref "${{ github.ref_name }}"

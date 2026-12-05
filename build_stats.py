@@ -25,6 +25,13 @@ RUNS_OUT = ROOT / "data" / "runs"
 DOMAINS_OUT = ROOT / "data" / "domains.json"
 # The aspect shift's line against altitude, fitted by snow_aspect.py (decision 020). Required: the build stops without it.
 ASPECT = json.loads((ROOT / "snow_aspect.json").read_text(encoding="utf-8"))
+# Snow guns mapped in OpenStreetMap, fetched quarterly by snow_cannons.py (decision 021). Optional: without the file the
+# site has no snowmaking information.
+CANNONS = ROOT / "data" / "snow_cannons.json"
+GUN_SNAP_M = 40  # a gun this close to a run's line counts for it (guns stand at the piste edge)
+REACH_M = 75  # each gun covers this far either way along the run (neighbouring guns: median gap 64 m, p90 172 m)
+COVERED = 0.5  # a run with at least this share of its length covered has mapped snowmaking
+GRID_DEG = 0.002  # grid cell for the gun search, in degrees (about 150-220 m)
 SIMPLIFY_M = 30  # keep a vertex at least every 30 m along a run (or on a 15 m climb)
 
 BIN = 100  # metres
@@ -135,6 +142,68 @@ def area_fraction(rings):
         return 0.5
     hi, lo = max(pts, key=lambda c: c[2]), min(pts, key=lambda c: c[2])
     return aspect_fraction((lo[0] - hi[0]) * math.cos(math.radians(hi[1])) * 111_320, (lo[1] - hi[1]) * 110_540, hi[1])
+
+
+def gun_grid(pts):
+    """{grid cell: [gun index]} for the gun search."""
+    grid = defaultdict(list)
+    for i, (x, y) in enumerate(pts):
+        grid[(math.floor(x / GRID_DEG), math.floor(y / GRID_DEG))].append(i)
+    return grid
+
+
+def snap_guns(lines, pts, grid):
+    """(length in m, {gun index: distance along the run}) for guns within GUN_SNAP_M of a run's lines, taken in order."""
+    cells = set()  # every cell along each segment, not just at vertices: long segments pass guns between them
+    for ln in lines:
+        for a, b in zip(ln, ln[1:] or ln):
+            n = 1 + int(max(abs(b[0] - a[0]), abs(b[1] - a[1])) / GRID_DEG * 2)
+            for k in range(n + 1):
+                x, y = a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n
+                cells.add((math.floor(x / GRID_DEG), math.floor(y / GRID_DEG)))
+    near = set()
+    for cx, cy in cells:
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                near.update(grid.get((cx + dx, cy + dy), ()))
+    segs, length = [], 0.0  # (start lon, lat, east m, north m, length m, distance along run at start)
+    for ln in lines:
+        for a, b in zip(ln, ln[1:]):
+            kx = 111_320 * math.cos(math.radians(a[1]))
+            dx, dy = (b[0] - a[0]) * kx, (b[1] - a[1]) * 110_540
+            seg = math.hypot(dx, dy)
+            segs.append((a[0], a[1], kx, dx, dy, seg, length))
+            length += seg
+    guns = {}
+    for i in near:
+        px, py = pts[i]
+        best = None
+        for x0, y0, kx, dx, dy, seg, s0 in segs:
+            ux, uy = (px - x0) * kx, (py - y0) * 110_540
+            t = min(1.0, max(0.0, (ux * dx + uy * dy) / (seg * seg))) if seg else 0.0
+            d = math.hypot(ux - t * dx, uy - t * dy)
+            if best is None or d < best[0]:
+                best = (d, s0 + t * seg)
+        if best and best[0] <= GUN_SNAP_M:
+            guns[i] = best[1]
+    return length, guns
+
+
+def coverage(chainages, length, reach=REACH_M):
+    """The share of a run's length within reach of a gun, measured along it, overlaps counted once."""
+    covered, end = 0.0, 0.0
+    for c in sorted(chainages):
+        lo, hi = max(0.0, c - reach, end), min(length, c + reach)
+        if hi > lo:
+            covered += hi - lo
+            end = hi
+    return covered / length if length else 0.0
+
+
+def snow_fields(runs):
+    """A domain's mapped snowmaking from its runs' (gun indices, km, covered): covered km and distinct guns."""
+    guns = set().union(*(g for g, _, _ in runs)) if runs else set()
+    return {"smk": round(sum(km for _, km, ok in runs if ok), 2), "sg": len(guns)}
 
 
 def a_for(median_alt, cfg):
@@ -262,6 +331,10 @@ def main():
     counted_lines = []  # 2D run lines, to tell which piste areas a run already runs along
     piste_areas = []  # (feature, areas) for piste areas, sorted out after the runs
     ends = defaultdict(list)  # snap grid cell -> [((lon, lat), areas)] for every run and lift end
+    cannons = json.loads(CANNONS.read_text(encoding="utf-8")) if CANNONS.exists() else None
+    pts = cannons["points"] if cannons else []
+    grid = gun_grid(pts)
+    print(f"{len(pts)} snow guns from {CANNONS}" if cannons else f"no {CANNONS}: building without snowmaking")
 
     for f in features(RAW / "runs.geojson"):
         p = f["properties"]
@@ -287,10 +360,14 @@ def main():
         lo, hi = min(z for _, z in segs), max(z for _, z in segs)
         lines = [ln for ln in map(simplified, lines_of(f["geometry"])) if ln]
         f_sun = run_fraction(lines_of(f["geometry"]))
+        length, guns = snap_guns(lines_of(f["geometry"]), pts, grid) if pts else (0, {})
+        cv = coverage(guns.values(), length)
         run_json = json.dumps({"i": short_id(p["id"]), "n": p["name"], "d": p["difficulty"], "f": round(f_sun, 3),
-                               "c": lines}, ensure_ascii=False, separators=(",", ":"))
+                               **({"g": len(guns), "cv": round(cv, 2)} if guns else {}), "c": lines},
+                              ensure_ascii=False, separators=(",", ":"))
         grade = GRADE.get(p["difficulty"], 4)
-        run_info.append((areas, grade, run_bins, lo, hi, run_json, f_sun))
+        snow = (frozenset(guns), sum(run_bins.values()) / 1000, cv >= COVERED)  # for snow_fields()
+        run_info.append((areas, grade, run_bins, lo, hi, run_json, f_sun, snow))
         index_ends(ends, f["geometry"], areas)
         counted_lines.extend(LineString([(c[0], c[1]) for c in ln]) for ln in lines if len(ln) >= 2)
         for a in areas:
@@ -304,7 +381,7 @@ def main():
     area_only = set()  # their feature ids, so their outlines can link resorts
     for f, areas, run_bins, grade, lo, hi, area_json, f_sun in area_pistes(piste_areas, counted_lines, skipped):
         area_only.add(f["properties"]["id"])
-        run_info.append((areas, grade, run_bins, lo, hi, None, f_sun))
+        run_info.append((areas, grade, run_bins, lo, hi, None, f_sun, (frozenset(), 0, False)))  # areas: not assessed
         index_outline(ends, f["geometry"], areas)
         for a in areas:
             area_lines[a].append(area_json)
@@ -312,8 +389,10 @@ def main():
         for pair in combinations(areas, 2):
             shared[pair] += 1
 
-    for areas, grade, run_bins, lo, hi, _, _ in run_info:
+    snow_runs = defaultdict(list)  # area id -> its runs' (guns, km, covered)
+    for areas, grade, run_bins, lo, hi, _, _, snow in run_info:
         for a in areas:
+            snow_runs[a].append(snow)
             bins[a].update(run_bins)
             grade_bins[a][grade].update(run_bins)
             r = alt_range.setdefault(a, [lo, hi])
@@ -324,7 +403,7 @@ def main():
     a_of = {a: a_for(weighted_median(hist_km(b), sum(b.values()) / 1000), ASPECT) for a, b in bins.items()}
     bins_eq = defaultdict(Counter)
     grade_bins_eq = defaultdict(lambda: defaultdict(Counter))
-    for areas, grade, run_bins, _, _, _, f_sun in run_info:
+    for areas, grade, run_bins, _, _, _, f_sun, _ in run_info:
         for a in areas:
             shifted = shift_bins(run_bins, f_sun * a_of[a])
             bins_eq[a].update(shifted)
@@ -399,6 +478,7 @@ def main():
             "gh": {str(g): {str(z): round(m / 1000, 2) for z, m in sorted(c.items()) if m >= 5}
                    for g, c in sorted(grade_bins[aid].items())},
             **eq_fields(bins_eq[aid], grade_bins_eq[aid], a_of[aid]),
+            **(snow_fields(snow_runs[aid]) if cannons else {}),
         })
 
     # Linked sets become synthetic domains; their members become its sub-areas.
@@ -408,7 +488,7 @@ def main():
         members = [m for m in members if m in by_id]
         if len(members) < 2:
             continue
-        dom = linked_domain(members, by_id, parent, run_info, lift_info)
+        dom = linked_domain(members, by_id, parent, run_info, lift_info, snow=cannons is not None)
         linked_members[dom["id"]] = members
         area_lines[dom["id"]] = [j for m in members for j in area_lines_of(m, parent, area_lines)]
         for m in members:
@@ -425,7 +505,9 @@ def main():
         raise SystemExit(f"sanity check failed: only {len(out)} ski areas, or Les Trois Vallées missing")
 
     doc = {"bin": BIN, "built": date.today().isoformat(), "regions": REGIONS, "countries": dict(sorted(country_names.items())),
-           "aspect": {k: ASPECT[k] for k in ("intercept", "slope", "alt_min", "alt_max", "fitted")}, "areas": out}
+           "aspect": {k: ASPECT[k] for k in ("intercept", "slope", "alt_min", "alt_max", "fitted")},
+           **({"snowmaking": {"covered": COVERED, "fetched": cannons["fetched"], "count": cannons["count"]}} if cannons else {}),
+           "areas": out}
     OUT.write_text(json.dumps(doc, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print(f"wrote {len(out)} ski areas to {OUT} ({OUT.stat().st_size / 1e6:.1f} MB)")
 
@@ -614,14 +696,14 @@ def find_linked_sets(ends, parent, pass_ids, shared, run_count, area_only):
     return [sorted(m, key=lambda a: -run_count[a]) for m in sets.values()]
 
 
-def linked_domain(members, by_id, parent, run_info, lift_info):
+def linked_domain(members, by_id, parent, run_info, lift_info, snow=False):
     """A synthetic domain for a linked set: every run and lift of its members and their sub-areas, counted once."""
     ms = sorted((by_id[m] for m in members), key=lambda a: -a["km"])
     member_ids = set(members)
     bins, grade_bins, runs, lifts = Counter(), defaultdict(Counter), [], []
     lo, hi, lift_top = math.inf, -math.inf, None
     mine = [r for r in run_info if any(top_of(parent, a) in member_ids for a in r[0])]
-    for _, grade, run_bins, rlo, rhi, run_json, _ in mine:
+    for _, grade, run_bins, rlo, rhi, run_json, *_ in mine:
         bins.update(run_bins)
         grade_bins[grade].update(run_bins)
         lo, hi = min(lo, rlo), max(hi, rhi)
@@ -636,7 +718,7 @@ def linked_domain(members, by_id, parent, run_info, lift_info):
     total = sum(hist.values())
     a_val = a_for(weighted_median(hist, total), ASPECT)
     bins_eq, grade_bins_eq = Counter(), defaultdict(Counter)
-    for _, grade, run_bins, _, _, _, f_sun in mine:
+    for _, grade, run_bins, _, _, _, f_sun, _ in mine:
         shifted = shift_bins(run_bins, f_sun * a_val)
         bins_eq.update(shifted)
         grade_bins_eq[grade].update(shifted)
@@ -668,6 +750,7 @@ def linked_domain(members, by_id, parent, run_info, lift_info):
         "hist": {str(z): round(km, 3) for z, km in hist.items()},
         "gh": {str(g): {str(z): round(m / 1000, 2) for z, m in sorted(c.items()) if m >= 5} for g, c in sorted(grade_bins.items())},
         **eq_fields(bins_eq, grade_bins_eq, a_val),
+        **(snow_fields([r[7] for r in mine]) if snow else {}),
         "_runs": runs,
         "_lifts": lifts,
     }

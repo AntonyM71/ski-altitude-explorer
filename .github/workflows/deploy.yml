@@ -43,6 +43,17 @@ jobs:
           else
             echo "None published: using the committed snow_aspect.json"
           fi
+      # Snow guns mapped in OpenStreetMap, fetched quarterly (Quarterly data refresh workflow). Without them the site
+      # builds with no snowmaking information.
+      - name: Use the latest snow guns
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release download snow-cannons-latest -p snow_cannons.json -D data --clobber; then
+            echo "Using the published snow guns: $(jq -c '{fetched,count}' data/snow_cannons.json)"
+          else
+            echo "No snow guns published: building without snowmaking"
+          fi
       - run: uv run python build_stats.py
       - name: Assemble site
         run: |
