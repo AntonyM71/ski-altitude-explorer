@@ -1,9 +1,11 @@
 name: Snow aspect re-fit
 
-# Re-fits the aspect-adjusted snow line's constants (snow_aspect.json) from Météo-France's snow model, over the five
-# most recent complete winters (snow_aspect.py; docs/decisions/020). Opens a pull request only when the line itself
-# (intercept, slope, altitude range) changes; merging it deploys the site with the new constants. The window holds
-# complete winters only, so the June run is the one that normally changes anything.
+# Re-fits the aspect-adjusted snow line's constants from Météo-France's snow model, over the five most recent complete
+# winters (snow_aspect.py; docs/decisions/020). When the fitted line changes, it publishes snow_aspect.json as an asset
+# of the "snow-aspect-latest" release and triggers a site deploy, which uses it in place of the committed file. No
+# code change or pull request: the committed snow_aspect.json is only the fallback. snow_aspect.py refuses an
+# implausible fit (A outside 150-700 m), which fails this run instead of publishing. The window holds complete winters
+# only, so the June run is the one that normally changes anything.
 
 on:
   schedule:
@@ -11,9 +13,8 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write # push the re-fit branch
-  pull-requests: write # open its pull request
-  actions: write # start the tests on the re-fit branch
+  contents: write # publish the release asset
+  actions: write # trigger the site deploy
 
 concurrency:
   group: snow-aspect
@@ -28,43 +29,39 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: astral-sh/setup-uv@v6
+      # Compare against the published file. With none published yet, the first run publishes whatever it fits.
+      - name: Current constants
+        run: |
+          if gh release download snow-aspect-latest -p snow_aspect.json -D current; then
+            echo "Published file found"
+          else
+            mkdir -p current && echo '{}' > current/snow_aspect.json
+            echo "Nothing published yet: this run publishes its fit"
+          fi
       - name: Fit
-        run: uv run python snow_aspect.py | tee fit.log
-      # One fixed branch, force-pushed: a re-run on the same day works, and an unmerged re-fit PR is updated in place
-      # rather than duplicated. PRs opened with GITHUB_TOKEN don't trigger other workflows, so the tests are started
-      # by hand on the branch; their checks show on the PR's commit.
-      - name: Open or update the pull request if the line changed
+        run: uv run python snow_aspect.py --out current/new.json | tee fit.log
+      - name: Publish and deploy if the line changed
         run: |
           keys='{intercept,slope,alt_min,alt_max}'
-          old=$(git show HEAD:snow_aspect.json | jq -c "$keys")
-          new=$(jq -c "$keys" snow_aspect.json)
+          old=$(jq -c "$keys" current/snow_aspect.json)
+          new=$(jq -c "$keys" current/new.json)
           if [ "$old" = "$new" ]; then
             echo "Unchanged: $new"
             exit 0
           fi
-          branch=snow-aspect-refit
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git switch -c "$branch"
-          git add snow_aspect.json
-          git commit -m "Re-fit the aspect shift: $old -> $new"
-          git push --force origin "$branch"
-          title="Re-fit the aspect shift: A = $(jq .intercept snow_aspect.json) + $(jq .slope snow_aspect.json) x altitude"
+          mv current/new.json snow_aspect.json
           {
-            echo "Re-fitted from Météo-France's snow model by the Snow aspect re-fit workflow."
+            echo "The aspect-adjusted snow line's constants, re-fitted from Météo-France's snow model by the Snow aspect"
+            echo "re-fit workflow. Not a software release: the site downloads snow_aspect.json when it deploys."
             echo
-            echo "Old: \`$old\`"
-            echo "New: \`$new\`"
-            echo
-            echo "README.md and docs/decisions/020 quote approximate figures; check they still hold."
+            echo "Last change, $(date -u +%F): \`$old\` -> \`$new\`"
             echo
             echo '```'
             cat fit.log
             echo '```'
-          } > body.md
-          if [ -n "$(gh pr list --head "$branch" --state open --json number --jq '.[].number')" ]; then
-            gh pr edit "$branch" --title "$title" --body-file body.md
-          else
-            gh pr create --head "$branch" --title "$title" --body-file body.md
-          fi
-          gh workflow run test.yml --ref "$branch"
+          } > notes.md
+          gh release view snow-aspect-latest >/dev/null 2>&1 || gh release create snow-aspect-latest --latest=false \
+            --title "Snow aspect constants" --notes-file notes.md
+          gh release edit snow-aspect-latest --notes-file notes.md
+          gh release upload snow-aspect-latest snow_aspect.json --clobber
+          gh workflow run deploy.yml --ref "${{ github.ref_name }}"

@@ -28,6 +28,7 @@ SLOPE = "20"  # degrees
 ASPECTS = (45, 90, 135, 180, 225, 270, 315)  # 0 (north) is the reference
 MIN_DAYS = 30  # paired days an aspect needs for its median shift to count
 MIN_WINTERS, MIN_MASSIFS = 3, 20
+A_BOUNDS = (150, 700)  # metres: a fitted line giving A outside this anywhere in its range is refused
 
 # Météo-France's massif list (descriptif_massifs, 2025-06-25): number -> (name, lowest point, highest point), for the
 # Alps and the Pyrenees. Andorra has no lowest point in the list, so it gets an A but no place on the line.
@@ -72,6 +73,14 @@ def fit_line(points):
     syy = sum((y - my) ** 2 for y in ys)
     b = sum((x - mx) * (y - my) for x, y in points) / sxx
     return my - b * mx, b, b * math.sqrt(sxx / syy)
+
+
+def check_line(intercept, slope, alt_min, alt_max):
+    """Why a fitted line is implausible (A outside A_BOUNDS at either end of its range), or None if it's fine."""
+    lo, hi = intercept + slope * alt_min, intercept + slope * alt_max
+    if min(lo, hi) < A_BOUNDS[0] or max(lo, hi) > A_BOUNDS[1]:
+        return f"A from {lo:.0f} to {hi:.0f} m over {alt_min}-{alt_max} m, outside {A_BOUNDS[0]}-{A_BOUNDS[1]} m"
+    return None
 
 
 def winters(today, n=5):
@@ -157,6 +166,10 @@ def main(argv=None):
     print(f"{'massif':24} {'A':>5} {'mid':>6}")
     for m in sorted(a_of):
         print(f"{MASSIFS[m][0]:24} {a_of[m]:5.0f} {mid[m] if m in mid else float('nan'):6.0f}")
+    problem = check_line(intercept, slope, min(mid.values()), max(mid.values()))
+    if problem:
+        print(f"implausible fit: {problem}; {out} left as it was")
+        return 1
     old = json.loads(out.read_text()) if out.exists() else {}
     result = {
         "intercept": round(intercept), "slope": round(slope, 3), "r": round(r, 2),

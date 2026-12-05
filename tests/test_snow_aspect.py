@@ -56,3 +56,13 @@ def test_download_leaves_no_partial_file(tmp_path, monkeypatch):
     with pytest.raises(ConnectionResetError):
         snow_aspect.download(tmp_path, [2020], date(2026, 12, 5))
     assert list(tmp_path.iterdir()) == []
+
+
+def test_check_line_accepts_a_sensible_fit():
+    assert snow_aspect.check_line(49, 0.164, 1054, 2676) is None
+
+
+def test_check_line_refuses_implausible_fits():
+    assert "A from" in snow_aspect.check_line(49, -0.1, 1054, 2676)  # falls with altitude, below 150 m at the top
+    assert "A from" in snow_aspect.check_line(600, 0.5, 1054, 2676)  # over 700 m
+    assert "A from" in snow_aspect.check_line(-200, 0.1, 1054, 2676)  # under 150 m at the bottom
