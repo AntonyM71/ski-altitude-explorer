@@ -60,6 +60,39 @@ Grande Gargouille and Route Fréjus were both icy. One is mostly gunned and the 
 
 At Grandvalira, the owner remembers lots of snowmaking, and the main runs come out at 80–100%: Solanella, Àliga, Rossinyol, Esparver and L'Avi.
 
+## Against published data (Serre Chevalier)
+
+**Resort totals.** Guides give 490–600 snow guns, most often 598, covering "a third of the area" (154 of 410 ha), "30% of slopes", or 80–100 of 250 brochure km (32–40%). The sources measure differently and are undated.
+
+| Measure | Ours |
+|---|---|
+| Guns mapped | 398, so about 65–80% of the published count |
+| Runs with mapped snowmaking (≥ 50% covered) | 37 km of 145, **26%** |
+| Covered metres summed over all runs | 42 km, 29% |
+| Runs with any gun within 40 m | 84 km, 58% |
+
+The 50% rule comes out just under the published share. Scaled up by the share of guns mapped, it gives about 33–39%, inside the published range. Counting any run with a gun would claim 58%, about double, so the threshold is doing real work.
+
+**Run by run.** The resort's 2020–21 winter map ([skimap.org](https://skimap.org/skimaps/view/19893), Atelier Pierre Novat) draws a light-blue beaded edge along the runs it equips with snowmaking. The map has no legend; this reading follows the convention of Novat's maps. Read by eye for runs in the Chantemerle and Villeneuve sectors:
+
+| Run | 2020 map | Ours | Agree |
+|---|---|---|---|
+| Luc Alphand | beaded | 96% | yes |
+| Mélèzes | beaded | 100% | yes |
+| Marteau | beaded | 91% | yes |
+| Forêt | beaded | 99% (main piece) | yes |
+| Eftanis | beaded | 65% and 85% | yes |
+| Draye | beaded, mostly the upper part | 86% | yes |
+| Briance | none | 17% | yes |
+| Route Aravet | none | no guns | yes |
+| Lièvre Blanc | none | 24% | yes |
+| Pylônes | none | 33% | yes |
+| 3 Croix | none | 34% | yes |
+| Vallons | beaded from top to bottom | 4% (one gun) | no: its guns aren't mapped |
+| Casse du Bœuf, lower piece | beaded | 32% | no: probably partly unmapped |
+
+Where the guns are mapped, the rule picks out the same runs as the resort's map, including the runs the map leaves unequipped, which a looser rule would get wrong. Both misses are runs whose guns are missing from OpenStreetMap, not errors in the rule, and they account for much of the shortfall in the totals. The map is from 2020, and snowmaking may have been extended since.
+
 ## Decision
 
 1. **Fetch the guns quarterly from OpenStreetMap,** and publish them as a release file the deploy downloads. Without one, the site shows no snowmaking information at all.
