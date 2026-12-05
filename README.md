@@ -47,6 +47,12 @@ Elevation spikes, where a segment is steeper than about 63°, and implausible ne
 - **A** is how much higher a south face's snow line sits than a north face's. It rises with a domain's median piste altitude: A = intercept + slope × altitude, with the altitude held to the range the fit covers. The current line is the `snow_aspect.json` published with the [snow-aspect-latest release](https://github.com/AntonyM71/ski-altitude-explorer/releases/tag/snow-aspect-latest), or the committed [snow_aspect.json](snow_aspect.json) until a re-fit has been published (a south face counts roughly 220–490 m lower). It is fitted to Météo-France's snow model (*Données de Modèle de Simulation Nivologique*, Licence Ouverte 2.0) by `snow_aspect.py`, and re-fitted quarterly.
 - **What it leaves out:** glaciers, snowmaking, time of day, and climate beyond altitude.
 
+**Mapped snowmaking** comes from the snow guns mapped in OpenStreetMap (`man_made=snow_cannon`, about 12,000 worldwide), fetched quarterly ([decision 021](docs/decisions/021-mapped-snowmaking.md)):
+
+- **A run's guns** are those within 40 m of its line. Each covers 75 m either way along the run, and a run has **mapped snowmaking** when at least half its length is covered.
+- **On the site:** the "Snowmaking" checkbox (on by default) outlines those runs on the piste map in ice-cyan. A run's popup gives its guns and coverage, and a domain's statistics give its mapped-snowmaking km and the number of guns mapped.
+- **What it can't say:** many resorts' guns are only partly mapped, so a run without mapped snowmaking may still have it. The site says "no snowmaking mapped", never "no snowmaking". Only 156 domains have any guns mapped.
+
 ### Why sizes differ from resort brochures
 
 The figures here are usually lower than published piste km, sometimes by a lot. Resorts measure in different ways:
@@ -82,6 +88,8 @@ uv run python -m http.server    # then open http://localhost:8000/
 
 `build_stats.py` reads `snow_aspect.json`: the committed copy locally, or the latest published re-fit when the site deploys. `uv run python snow_aspect.py` re-fits it (optional, about 70 MB of downloads).
 
+`build_stats.py` also reads `data/snow_cannons.json` if it exists. `uv run python snow_cannons.py` fetches it (optional, one Overpass query); without it, the site has no snowmaking information.
+
 `fetch.py` reuses files it has already downloaded. Pass `--force` to download them again. If the connection drops partway through a file, it retries that file up to five times. OpenSkiMap rebuilds its exports daily, so there's no need to re-download often.
 
 ## Project layout
@@ -91,12 +99,13 @@ uv run python -m http.server    # then open http://localhost:8000/
 | `fetch.py` | Downloads `runs.geojson`, `ski_areas.geojson` and `lifts.geojson` from `tiles.openskimap.org` into `data/raw/`. |
 | `build_stats.py` | Streams the GeoJSON line by line. It writes `data/ski_area_stats.json` (about 4 MB): for each area, its altitude histogram, per-grade histograms, the same by north-face equivalent altitude, sub-area parent, region, top lift and other figures. It also writes `data/runs/<area id>.json` (34 MB in total), the simplified run and lift lines the map loads for one domain at a time. |
 | `snow_aspect.py`, `snow_aspect.json` | The aspect-adjusted snow line's constants: `snow_aspect.py` downloads Météo-France's snow model into `data/nivo/` and fits A against altitude; `snow_aspect.json` is the result the build reads. The committed copy is the fallback; re-fits are published as a release file instead of changing the code. |
+| `snow_cannons.py` | Fetches every snow gun mapped in OpenStreetMap through the Overpass API into `data/snow_cannons.json`, retrying a busy server and refusing an implausibly small result. |
 | `index.html` | The whole site: a static page with no build step. It loads MapLibre GL from unpkg and fonts from Google Fonts. |
 | `.github/workflows/deploy.yml` | Rebuilds and deploys to GitHub Pages, adding the last published busyness set if there is one. |
 | `busyness/` | The busyness model's structure half (Python): for each domain with at least 30 km of piste and 5 lifts, its run and lift network, villages and sectors, written to `data/busy/<domain id>.json`. See [busyness/README.md](busyness/README.md). |
 | `busyness-engine/` | The busyness model's behaviour half (JavaScript, no build step): a simulated day of skiers lapping, commuting and going home, and the views taken from it. It runs in the browser when a visitor turns on the experimental overlay, and in Node for tests (`node --test`, including the observation checks). `bin/run.mjs` prints a domain's busiest runs and lifts; `bin/diagnose.mjs` writes charts of the model's state; `bin/mapdiff.mjs [domain names]` writes `data/mapdiff.html`, maps of the overlay before (the last commit's engine) and after (the working copy), for every model change. |
 | `.github/workflows/busyness.yml` | Weekly: rebuilds changed domains' structure files and publishes the set as assets of the `busyness-latest` release, then triggers a deploy. |
-| `.github/workflows/snow-aspect.yml` | Quarterly: re-runs `snow_aspect.py`. If the fitted line changed, it publishes `snow_aspect.json` to the `snow-aspect-latest` release and triggers a deploy. It refuses an implausible fit (A outside 150–700 m). |
+| `.github/workflows/snow-aspect.yml` | "Quarterly data refresh", two independent jobs. **refit** re-runs `snow_aspect.py`; if the fitted line changed, it publishes `snow_aspect.json` to the `snow-aspect-latest` release and triggers a deploy, and it refuses an implausible fit (A outside 150–700 m). **cannons** runs `snow_cannons.py`, publishes `snow_cannons.json` to the `snow-cannons-latest` release and triggers a deploy. |
 | `.github/workflows/test.yml` | On every push and pull request: `ruff`, `pytest` and the engine's tests. |
 | `prototypes/busyness_review.html` | A review map for checking the busyness model: open `?d=<domain id>` on a local server from the repository root. |
 | `openspec/` | Specifications ([OpenSpec](https://openspec.dev/)): what the busyness model must do, and changes to it. |
@@ -113,13 +122,13 @@ The workflow runs:
 - every Monday at 04:17 UTC;
 - on demand, from **Run workflow** in the Actions tab.
 
-Each run downloads the OpenSkiMap data and the latest published snow aspect constants, runs `build_stats.py`, copies `index.html` and `data/` into a temporary site folder, and deploys it with GitHub Pages. GitHub Pages is set to deploy from **GitHub Actions** in the repository settings.
+Each run downloads the OpenSkiMap data, the latest published snow aspect constants and snow guns, runs `build_stats.py`, copies `index.html` and `data/` into a temporary site folder, and deploys it with GitHub Pages. GitHub Pages is set to deploy from **GitHub Actions** in the repository settings.
 
 `build_stats.py` stops with an error if it finds fewer than 3,000 ski areas or no Les Trois Vallées, so a broken download can't replace the live site.
 
 The raw OpenSkiMap download is cached for the current ISO week, so pushes during the week reuse it instead of downloading about 1 GB again. The Monday run falls in a new week and fetches fresh data. A build that runs for more than 45 minutes is stopped.
 
-Pages can be shared with their current view: the address bar keeps the selected domain, snow line, aspect adjustment, filters, grade switches, histogram view, sort, plot zoom and map position in the query string, and the **Share** button copies that link (or opens the share sheet on phones).
+Pages can be shared with their current view: the address bar keeps the selected domain, snow line, aspect adjustment, snowmaking outline, filters, grade switches, histogram view, sort, plot zoom and map position in the query string, and the **Share** button copies that link (or opens the share sheet on phones).
 
 ## Known issues and next steps
 
@@ -136,6 +145,7 @@ All pistes and lifts come from [OpenStreetMap](https://www.openstreetmap.org), v
 ## Credits and licences
 
 - **Piste, lift and ski area data:** © [OpenSkiMap](https://openskimap.org) and [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under the [Open Database Licence (ODbL)](https://opendatacommons.org/licenses/odbl/).
+- **Snow guns:** © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under the ODbL, through the [Overpass API](https://overpass-api.de).
 - **Map tiles:** [OpenFreeMap](https://openfreemap.org) and [OpenMapTiles](https://openmaptiles.org).
 - **Terrain:** [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/).
 - **Map rendering:** [MapLibre GL JS](https://maplibre.org).

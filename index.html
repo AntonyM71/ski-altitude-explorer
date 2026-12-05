@@ -423,6 +423,7 @@ body.mapmode .maplegend .modalsnow { display: inline-flex; }
     <output id="thrOut" for="thr">2,000 m</output>
   </div>
   <label class="pill" title="Count each piste at the altitude where a north face (a south face in the southern hemisphere) would hold the same snow. The difference grows with the resort's altitude. From Météo-France's snow model."><input id="aspect" type="checkbox" checked> Adjust for aspect</label>
+  <label class="pill" id="smPill" hidden title="Outline runs with snow guns mapped in OpenStreetMap along at least half their length. Some resorts' guns are only partly mapped, so a run without an outline may still have snowmaking."><input id="sm" type="checkbox" checked> Snowmaking</label>
   <div class="find">
     <input id="find" type="search" placeholder="Find a domain or resort" autocomplete="off"
       role="combobox" aria-expanded="false" aria-controls="findList" aria-autocomplete="list" aria-label="Find a domain or resort">
@@ -490,6 +491,7 @@ body.mapmode .maplegend .modalsnow { display: inline-flex; }
         <div><b id="sKm">–</b><span>measured</span></div>
         <div><b id="sMed">–</b><span>median</span></div>
         <div><b id="sLift">–</b><span>top lift</span></div>
+        <div id="sSmWrap" hidden><b id="sSm">–</b><span id="sSmLbl">mapped snowmaking</span></div>
       </div>
     </section>
     <section class="plate mapplate" id="mapPlate" aria-label="Piste map">
@@ -504,7 +506,7 @@ body.mapmode .maplegend .modalsnow { display: inline-flex; }
           <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1.5" y="1.5" width="9" height="9" rx="1"/><path d="M1.5 4h9"/></svg></button>
       </div>
       <div class="maplegend glass">
-        <span class="legend" id="gradeLegend"><span><i style="background:#3ee07f"></i>green</span><span><i style="background:#3ea2ff"></i>blue</span><span><i style="background:#ff4d5e"></i>red</span><span><i style="background:#14181d;box-shadow:0 0 0 1px rgba(255,255,255,.7)"></i>black</span><span class="faded">faded below the snow line; click a piste for its profile</span></span>
+        <span class="legend" id="gradeLegend"><span><i style="background:#3ee07f"></i>green</span><span><i style="background:#3ea2ff"></i>blue</span><span><i style="background:#ff4d5e"></i>red</span><span><i style="background:#14181d;box-shadow:0 0 0 1px rgba(255,255,255,.7)"></i>black</span><span id="smLegend" hidden><i style="background:#14181d;box-shadow:0 0 0 2px #3fe6ff"></i>mapped snowmaking</span><span class="faded">faded below the snow line; click a piste for its profile</span></span>
         <span class="legend" id="busyLegend" hidden><span class="legendrow"><span class="busynote">Runs, for this domain</span><span><i style="background:#7f93a6"></i>quiet</span><span><i style="background:#ffd166"></i>moderate</span><span><i style="background:#f77f00"></i>busy</span><span><i style="background:#e3263a"></i>busiest</span></span><span class="legendrow"><span class="busynote">Lifts, of capacity</span><span><i style="background:#8a6ad8;box-shadow:0 0 0 1px rgba(255,255,255,.7)"></i>under 50%</span><span><i style="background:#6a44c8;box-shadow:0 0 0 1px rgba(255,255,255,.7)"></i>50–100%</span><span><i style="background:#4a24a0;box-shadow:0 0 0 1px rgba(255,255,255,.7)"></i>queue under 5 min</span><span><i style="background:#2a0d66;box-shadow:0 0 0 1px rgba(255,255,255,.7)"></i>queue 5 min+</span></span></span>
         <label class="lifttoggle"><input type="checkbox" id="showLifts" checked> Lifts</label>
         <span class="busyctl" id="busyCtl" hidden>
@@ -559,6 +561,9 @@ body.mapmode .maplegend .modalsnow { display: inline-flex; }
 
     <h3>The snow line</h3>
     <p>With "Adjust for aspect" on (the default), the snow line is the snow line on north-facing slopes (south-facing in the southern hemisphere). Sunnier slopes hold snow less well: in Météo-France's snow model, a south face's snow line sits about <span id="aspectRange">220–490 m</span> above a north face's, more in higher, drier ranges. Each piste is counted at the altitude a north face would need for the same snow, using the resort's median altitude to set how strong the effect is. It still doesn't account for glaciers or snowmaking, so treat it as a guide rather than a forecast. Snow model data: Météo-France.</p>
+
+    <div id="smAbout" hidden><h3>Mapped snowmaking</h3>
+    <p>Snowmaking comes from the snow guns mapped in OpenStreetMap (© OpenStreetMap contributors), refreshed every quarter. A run has mapped snowmaking when guns stand within 40 m of it along at least half its length, counting each gun as covering 75 m either way. Some resorts' guns are only partly mapped, so a run without mapped snowmaking may still have it: the gun count for each domain shows how much has been mapped. The snow line doesn't account for snowmaking.</p></div>
 
     <h3>Fixing or adding data</h3>
     <p>All pistes and lifts come from <a href="https://www.openstreetmap.org" target="_blank" rel="noopener">OpenStreetMap</a>, via <a href="https://openskimap.org" target="_blank" rel="noopener">OpenSkiMap</a>. If a piste is missing, misnamed or has the wrong grade, you can fix it in OpenStreetMap: the <a href="https://wiki.openstreetmap.org/wiki/Piste_Maps" target="_blank" rel="noopener">piste mapping guide</a> explains how pistes and lifts are tagged, and <a href="https://openskimap.org" target="_blank" rel="noopener">OpenSkiMap</a> explains how its ski areas are built and how to report problems. Changes reach OpenSkiMap within about a day, and this site picks them up at its weekly rebuild.</p>
@@ -615,6 +620,9 @@ const ghOf = a => aspectOn() ? a.gh_eq : a.gh;
 let selA = { id: undefined, aa: 0 };
 const selectedA = () => selA.id === selectedId ? selA.aa : (selA = { id: selectedId, aa: DATA.find(x => x.id === selectedId)?.aa || 0 }).aa;
 const shiftOf = r => aspectOn() ? (r.f ?? 0.5) * selectedA() : 0;
+let SM = null; // mapped snowmaking ({covered, fetched, count}), when the build had the snow guns
+const smRun = r => SM && (r.cv ?? 0) >= SM.covered;
+const smVisibility = () => SM && $("#sm").checked ? "visible" : "none";
 
 fetch("data/ski_area_stats.json", { cache: "no-cache" }).then(r => r.json()).then(d => {
   DATA = d.areas; BIN = d.bin; REGIONS = d.regions; COUNTRY_NAMES = d.countries;
@@ -623,6 +631,7 @@ fetch("data/ski_area_stats.json", { cache: "no-cache" }).then(r => r.json()).the
     const q = d.aspect, r10 = v => Math.round(v / 10) * 10;
     $("#aspectRange").textContent = `${fmt(r10(q.intercept + q.slope * q.alt_min))}–${fmt(r10(q.intercept + q.slope * q.alt_max))} m`;
   }
+  if (d.snowmaking) { SM = d.snowmaking; $("#smPill").hidden = $("#smAbout").hidden = false; }
   for (const a of DATA) { a.cc = a.countries.join(", "); a.label = a.name || "(unnamed)"; }
   buildRegionSelect();
   applyUrlState();
@@ -660,6 +669,11 @@ fetch("data/ski_area_stats.json", { cache: "no-cache" }).then(r => r.json()).the
   $("#sZoomIn").addEventListener("click", () => zoomScatter(0.6));
   $("#sZoomOut").addEventListener("click", () => zoomScatter(1 / 0.6));
   $("#mapReset").addEventListener("click", resetMapView);
+  $("#sm").addEventListener("change", () => {
+    if (mapReady) map.setLayoutProperty("runs-snowmaking", "visibility", smVisibility());
+    $("#smLegend").hidden = smVisibility() === "none";
+    syncUrl();
+  });
   $("#showLifts").addEventListener("change", e => {
     if (mapReady) for (const id of LIFT_LAYERS) map.setLayoutProperty(id, "visibility", e.target.checked ? "visible" : "none");
   });
@@ -818,6 +832,8 @@ function applyUrlState() {
   if (p.has("min") && Number.isFinite(num("min"))) $("#minKm").value = Math.max(0, num("min"));
   if (p.get("linked") === "0") $("#domains").checked = false;
   if (p.get("aspect") === "0") $("#aspect").checked = false;
+  if (p.get("sm") === "0") $("#sm").checked = false;
+  $("#smLegend").hidden = smVisibility() === "none";
   if (Number.isFinite(num("snow")) && p.has("snow")) $("#thr").value = Math.min(3500, Math.max(500, Math.round(num("snow") / 100) * 100));
   if (p.get("off")) for (const d of p.get("off")) if (GRADES[+d]) gradesOff.add(+d);
   if (p.get("view") === "grade") {
@@ -849,6 +865,7 @@ function writeUrl() {
   if ((+$("#minKm").value || 0) !== 30) p.set("min", +$("#minKm").value || 0);
   if (!$("#domains").checked) p.set("linked", "0");
   if (!aspectOn()) p.set("aspect", "0");
+  if (SM && !$("#sm").checked) p.set("sm", "0");
   if (gradesOff.size) p.set("off", [...gradesOff].sort().join(""));
   if (histMode === "grade") p.set("view", "grade");
   if (sortKey !== "above" || sortDir !== -1) p.set("sort", `${sortKey}.${sortDir > 0 ? "asc" : "desc"}`);
@@ -1143,6 +1160,11 @@ function drawDetail(a, thr) {
   $("#sKm").textContent = fmt(a.km) + " km";
   $("#sMed").textContent = fmt(a.median_alt) + " m";
   $("#sLift").textContent = a.lift_top ? fmt(a.lift_top) + " m" : "–";
+  $("#sSmWrap").hidden = !SM;
+  if (SM) { // never "no snowmaking": a domain's guns may just not be mapped
+    $("#sSm").textContent = a.sg ? `${fmt(a.smk)} km` : "–";
+    $("#sSmLbl").innerHTML = a.sg ? `mapped snowmaking<br>${Math.round(100 * a.smk / a.km)}% · ${fmt(a.sg)} guns` : "no snowmaking<br>mapped";
+  }
 
   const zs = Object.keys(HK).map(Number);
   const zMin = Math.min(...zs), zMax = Math.max(...zs);
@@ -1296,7 +1318,9 @@ function openRun(r) {
   const stats = $("#rStats"); stats.textContent = "";
   for (const [v, label] of [[(L / 1000).toFixed(2) + " km", "length"], [fmt(top - bottom) + " m", "vertical drop"],
     [`${fmt(top)}–${fmt(bottom)} m`, "top to bottom"], [Math.round(100 * (top - bottom) / L) + "%", "average gradient"],
-    [Math.round(steepest) + "%", "steepest 50 m"]]) {
+    [Math.round(steepest) + "%", "steepest 50 m"],
+    ...(SM ? [smRun(r) ? [Math.round(100 * r.cv) + "%", `of its length with mapped snowmaking (${r.g} guns)`]
+      : ["–", r.g ? `no snowmaking mapped (${r.g} gun${r.g > 1 ? "s" : ""}, ${Math.round(100 * r.cv)}% of its length)` : "no snowmaking mapped"]] : [])]) {
     const d = document.createElement("div"), b = document.createElement("b"), s = document.createElement("span");
     b.textContent = v; s.textContent = label; d.append(b, s); stats.appendChild(d);
   }
@@ -1599,6 +1623,11 @@ function initMap() {
     map.addLayer({ id: "areas-edge", type: "line", source: "areas",
       paint: { "line-color": ["get", "color"], "line-width": 1.2, "line-opacity": ["match", ["get", "a"], 1, 0.9, 0, 0.3, 0.6] } }, "places");
     const width = ["interpolate", ["linear"], ["zoom"], 9, 1, 12, 2.4, 15, 4];
+    // Mapped snowmaking: an ice-blue halo outside the white casing, so the run keeps its grade or busyness colour.
+    map.addLayer({ id: "runs-snowmaking", type: "line", source: "runs", filter: ["has", "s"],
+      layout: { "line-cap": "round", "line-join": "round", visibility: smVisibility() },
+      paint: { "line-color": "#3fe6ff", "line-blur": 0.5, "line-opacity": ["match", ["get", "a"], 1, 1, 0, 0.3, 0.6],
+        "line-width": ["interpolate", ["linear"], ["zoom"], 9, 7, 12, 10, 15, 14] } }, "places");
     map.addLayer({ id: "runs-casing", type: "line", source: "runs", layout: { "line-cap": "round", "line-join": "round" },
       paint: { "line-color": "#ffffff", "line-opacity": ["match", ["get", "a"], 1, 0.8, 0, 0.2, 0.4],
         "line-width": ["interpolate", ["linear"], ["zoom"], 9, 2, 12, 4, 15, 6.5] } }, "places");
@@ -1664,7 +1693,7 @@ function runFeatures(list, thr) {
     const b = busyBand("runs", r.i), t = thr + shiftOf(r);
     for (const line of r.c) {
       let piece = [line[0]], state = null;
-      const flush = () => { if (piece.length > 1) features.push({ type: "Feature", properties: { a: state ?? -1, i: ri, color: g.color, grade: g.name, name: r.n, hi: r.hi, lo: r.lo, ...(b != null && { b }) }, geometry: { type: "LineString", coordinates: piece } }); };
+      const flush = () => { if (piece.length > 1) features.push({ type: "Feature", properties: { a: state ?? -1, i: ri, color: g.color, grade: g.name, name: r.n, hi: r.hi, lo: r.lo, ...(b != null && { b }), ...(smRun(r) && { s: 1 }) }, geometry: { type: "LineString", coordinates: piece } }); };
       for (let i = 1; i < line.length; i++) {
         const p0 = line[i - 1], p1 = line[i];
         if (p0[2] == null || p1[2] == null) {
