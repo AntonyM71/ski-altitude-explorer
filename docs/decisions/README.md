@@ -17,6 +17,7 @@ Each record explains one analytical decision: the problem, what we chose, the ev
 | [003](003-count-area-only-pistes.md) | Count pistes mapped only as areas, with an estimated length | Accepted |
 | [020](020-snow-by-aspect.md) | Snow by aspect: an equivalent altitude for every run | Proposed |
 | [021](021-mapped-snowmaking.md) | Mapped snowmaking: which runs have snow guns | Proposed |
+| [022](022-snowmaking-shift.md) | Snowmaking: how much lower a gunned run stays skiable | Proposed |
 
 ## Busyness model (issue #3)
 

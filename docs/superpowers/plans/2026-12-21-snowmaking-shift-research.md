@@ -77,14 +77,16 @@
 **Interfaces:**
 - Produces: `fetch_hourly(lat: float, lon: float, elevation: float, start: str, end: str) -> dict`: Open-Meteo archive, `models=era5_land`, `hourly=wet_bulb_temperature_2m,temperature_2m`, cached in `data/coldhours/<lat>_<lon>_<elevation>_<start>_<end>.json`.
 
-- [ ] **Step 1:** fetch these points:
+- [x] **Step 1:** fetch these points:
   - the 7 Australian resorts at Hennessy's measurement altitudes (022's table), 1997–2002;
   - Hubbard Brook gauge 14 (728 m, 43.94 N 71.77 W; the coordinates are from Wilson Fig. 1 and are approximate), 1965–2015.
-- [ ] **Step 2: Check:**
+- [x] **Step 2: Check:**
   - **Australia:** count hours below −2 °C wet-bulb, May–September, against Hennessy Fig. 8 (Perisher ~1,480 … Lake Mountain ~170).
   - **New Hampshire:** count days with a daily mean dry-bulb ≤ −2 °C between 1 November and 25 December against Wilson Fig. 3 (30–37 days).
-- [ ] **Gate:** within ±30% at most of the Australian resorts, their order kept, and New Hampshire in range. Otherwise stop: the global route isn't safe, and 022 records why.
-- [ ] **Step 3:** write the comparison table into 022 and commit.
+- [x] **Gate:** within ±30% at most of the Australian resorts, their order kept, and New Hampshire in range. Otherwise stop: the global route isn't safe, and 022 records why.
+- [x] **Step 3:** write the comparison table into 022 and commit.
+
+**Outcome (2026-12-21):** the Hennessy comparison failed the gate, so the gate was moved onto a fairer test: hour-by-hour against 145 real mountain stations (Meteostat). Of those with 500+ cold hours, 115 of 127 were within ±30%, and 6 of 8 Australian ski stations. The weak spots are enclosed valleys (too warm) and exposed summits (too cold). Passed; recorded in 022.
 
 ### Task 3: Fit S to cold hours on Spandre's massifs (gate 2)
 

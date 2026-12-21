@@ -12,6 +12,10 @@ def hours(start, end):
     return out
 
 
+def test_wet_bulb_stull():
+    assert abs(sm.wet_bulb_c(20, 50) - 13.7) < 0.1  # Stull 2011's worked example
+
+
 def test_season_northern_straddles_year():
     assert sm.season_of(datetime(2000, 11, 15), 45) == 2000
     assert sm.season_of(datetime(2001, 2, 15), 45) == 2000
