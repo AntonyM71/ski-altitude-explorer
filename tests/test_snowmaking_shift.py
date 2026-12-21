@@ -12,6 +12,19 @@ def hours(start, end):
     return out
 
 
+def test_fit_s_line():
+    f = sm.fit_s([100, 200, 300, 400], [300, 500, 700, 900])  # S = 100 + 2 x hours exactly
+    assert (round(f["intercept"]), round(f["slope"], 3), round(f["r"], 3), round(f["resid_sd"])) == (100, 2.0, 1.0, 0)
+    assert (f["hours_min"], f["hours_max"]) == (100, 400)
+
+
+def test_s_for_clamps():
+    f = sm.fit_s([100, 200, 300, 400], [300, 500, 700, 900])
+    assert sm.s_for(250, f) == 600
+    assert sm.s_for(50, f) == 300  # below the fitted range: the range's edge, never extrapolated
+    assert sm.s_for(1000, f) == 900
+
+
 def test_wet_bulb_stull():
     assert abs(sm.wet_bulb_c(20, 50) - 13.7) < 0.1  # Stull 2011's worked example
 

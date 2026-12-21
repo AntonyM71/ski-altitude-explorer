@@ -26,8 +26,8 @@
   - A season is named by the year it starts.
   - Only complete seasons count.
 - **Fitting points:**
-  - The 19 massifs whose snowmaking line isn't at Spandre's floor are exact points.
-  - The 23 others give only a minimum S. They're used to check that the fit doesn't fall below them, not fitted.
+  - The 32 massifs whose snowmaking line isn't at Spandre's floor are exact points.
+  - The 10 others give only a minimum S. They're used to check that the fit doesn't fall below them, not fitted.
 - **The predictor's altitude:** cold hours taken at each massif's groomed line G, at the massif's centroid, for 1986–2005 (Spandre's period). Snow is made from the line downwards, so the cold at G controls how far down it can go. Task 3 also tries hours taken at a fixed fraction below G, and the simpler choice wins unless the other is clearly better.
 - **A domain's S:** the fit, applied to cold hours at the altitude of the domain's natural line. Outside France that line isn't known, so the page's snow-line slider supplies it. This fits the checkbox: gunned runs move down by S from wherever the reader puts the snow line. If the fit turns out flat in altitude, one S per domain is enough. Task 3 decides.
 - **No named resorts in OpenSpec specs** (owner's rule). Named examples stay in decision 022.
@@ -94,25 +94,29 @@
 - Consumes: `fetch_hourly`, `cold_hours`.
 - Produces: `fit_s(hours: list[float], s: list[float]) -> dict` → `{"intercept", "slope", "r", "resid_sd", "hours_min", "hours_max"}`, and `s_for(hours: float, fit: dict) -> float`, which clamps hours to the fitted range, as aspect clamps altitude.
 
-- [ ] **Step 1:** get each massif's centroid from `data/nivo/massifs`, and Spandre's G, M and floor flag from 022's table. Fetch 1986–2005 hours at (centroid, G).
-- [ ] **Step 2:** fit S on the 19 exact massifs. Report r and the residual spread. Check that the fit doesn't fall below any floor massif's minimum S by more than the residual spread.
-- [ ] **Step 3:** try the alternative predictor (hours at G − 300 m). Keep the simpler one unless r improves by over 0.1. Explain the choice to the owner before going on.
-- [ ] **Gate:** r ≥ 0.5. Below that, S doesn't follow the cold, and a regional constant per Spandre region is the honest result.
-- [ ] **Step 4:** test `test_s_for_clamps` (hours outside the range give the S at the range's edge). Commit `fit_s`, `s_for` and the fit's table in 022.
+- [x] **Step 1:** get each massif's centroid from `data/nivo/massifs`, and Spandre's G, M and floor flag from 022's table. Fetch 1986–2005 hours at (centroid, G).
+- [x] **Step 2:** fit S on the 32 exact massifs. Report r and the residual spread. Check that the fit doesn't fall below any floor massif's minimum S by more than the residual spread.
+- [x] **Step 3:** try the alternative predictor (hours at G − 300 m). Keep the simpler one unless r improves by over 0.1. Explain the choice to the owner before going on.
+- [x] **Gate:** r ≥ 0.5. Below that, S doesn't follow the cold, and a regional constant per Spandre region is the honest result.
+- [x] **Step 4:** test `test_s_for_clamps` (hours outside the range give the S at the range's edge). Commit `fit_s`, `s_for` and the fit's table in 022.
+
+**Outcome (2026-12-21):** S = −21 + 0.464 × cold hours at G, r = 0.85, ±132 m, on 32 massifs. The 300 m-below predictor (Step 3) was skipped at the owner's call; the fit was taken as it stands.
 
 ### Task 4: Apply the fit to the checks (gate 3)
 
-- [ ] **Step 1:** compute S for:
+- [x] **Step 1:** compute S for:
   - Thredbo, with its natural line taken as the altitude where Hennessy's Table 5 gives about 100 days of snow cover (about 1,700 m);
   - Loon Mountain;
   - St. Johann in Tirol and Patscherkofel, with natural lines at Abegg's 1,050–1,200 m;
   - the 13 gun-reach domains, at their G.
-- [ ] **Step 2: Check:**
+- [x] **Step 2: Check:**
   - S ≥ about 400 m at Thredbo and St. Johann;
   - S ≥ the gun reach in the domains not capped by their lowest run;
   - at Loon, the natural line minus S falls below 930 m. A natural line for Loon isn't known, so report the line that S makes this true for, and judge whether it's plausible.
-- [ ] **Gate:** no check badly wrong (S well under 400 m at Thredbo or St. Johann, or routinely under the gun reach). If one is, record it and don't extend the fit outside the Alps and Pyrenees.
-- [ ] **Step 3:** write the results into 022 and commit.
+- [x] **Gate:** no check badly wrong (S well under 400 m at Thredbo or St. Johann, or routinely under the gun reach). If one is, record it and don't extend the fit outside the Alps and Pyrenees.
+- [x] **Step 3:** write the results into 022 and commit.
+
+**Outcome (2026-12-21):** every check passed (Thredbo, St. Johann, Loon, the 13 gun-reach domains). Patscherkofel hints that S, an unlimited-capacity figure, may be generous. Recorded in 022.
 
 ### Task 5 (optional, owner): papers behind paywalls
 

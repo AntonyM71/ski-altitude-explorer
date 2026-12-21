@@ -170,6 +170,33 @@ At Mt Buller, Open-Meteo matched the real station (916 hours against 924). So th
 
 **What it means for S.** Cold hours from Open-Meteo are good enough at most ski areas worldwide, to within about ±30%, and ±50% at worst outside enclosed basins. That error sits in S's predictor, not in S itself. Enclosed valley bottoms, the Australian high country (slightly warm) and marginal climates are the known weak spots. Weather data by Open-Meteo.com (CC BY 4.0), from Copernicus ERA5-Land; observations from Meteostat.
 
+## S from cold hours
+
+The fit comes from [snowmaking_shift.py](../../snowmaking_shift.py). Cold hours are averaged over the 1986–2005 winters, at each massif's natural line G and its approximate centre. It's fitted on the 32 massifs whose snowmaking line isn't at Spandre's floor:
+
+**S = −21 + 0.464 × cold hours**, r = 0.85, with a typical error of ±132 m.
+- The cold hours fitted run from 1,116 to 2,814. S is held at the end values outside that range, never extrapolated: from about 500 m (Aspe-Ossau, the mild western Pyrenees) to about 1,280 m (Embrunnais, the cold, dry southern Alps).
+- **By region:** the northern Alps come out 80 m too high on average; the other three regions are within ±30 m.
+- **The 10 floor massifs** (S only a minimum): the fit is at or above the minimum in 9. Queyras is 185 m under it, and its neighbours Ubaye and Embrunnais are 250–300 m under their exact S. So the fit runs low at the cold, dry, high end of the southern Alps.
+- **G alone** predicts S less well (r = 0.74, ±167 m). G is also unknown outside France, while cold hours can be computed anywhere.
+
+## The fit against the checks
+
+From [prototypes/shift_checks.py](../../prototypes/shift_checks.py), with cold hours at each place's natural line:
+
+| Check | G (m) | Cold hours | S (m) | S needs to be at least (m) | Passes |
+|---|---|---|---|---|---|
+| Thredbo, lower runs | ~1,700 | 889 | 497 | 350 | yes |
+| St. Johann in Tirol | ~1,100 | 1,997 | 905 | 432 | yes |
+| Loon Mountain, G 900 / 1,200 / 1,500 m | — | 2,416–2,737 | 1,100–1,249 | 610–1,210 | yes, at each |
+| The 13 gun-reach domains | 1,410–2,560 | 1,361–2,783 | 610–1,270 | 156–940 (their reach) | yes, all |
+
+- **Thredbo:** its cold hours are below the fitted range, so S is held at the range's end. Open-Meteo also runs warm in the Australian high country, so the true hours, and S, are probably somewhat higher.
+- **Loon:** its runs reach 290 m, so G − S must fall below 290 m. That holds for any natural line up to 1,500 m.
+- **The gun-reach domains** lie in the massifs the fit was trained on, so they aren't an independent test. S exceeds every reach, with at least 225 m to spare.
+- **Patscherkofel points the other way.** Its natural line is above its 1,500 m mean; at G ≈ 1,600 m, S ≈ 1,080 m. Its whole area (903–2,247 m) would then count as reliable with snowmaking, where Steiger finds 85% of the terrain. Spandre's scenario has no limit on capacity or water, and Steiger's model has both. So S here is the most snowmaking can do, and a real resort may do somewhat less.
+- **What these checks can show:** most of them only rule out an S that's too small. The only sign the fit might be too large is Patscherkofel, and that's mild.
+
 ## What the results mean
 
 - **S is large.** At 340–1,580 m, and typically 900 m, it is two to three times the aspect shift (A, 220–490 m). In most resorts, a gunned run would count as skiable wherever the snow line sits within about a kilometre above it. An adjustment would act almost like an on/off switch for gunned runs, not a fine correction.

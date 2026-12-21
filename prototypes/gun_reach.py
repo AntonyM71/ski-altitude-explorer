@@ -25,18 +25,19 @@ def wq(pairs, q):  # length-weighted quantile of (alt, len)
     for z, l in pairs:
         acc += l
         if acc >= q * tot: return z
-print(f"{'area':17}{'massif':21}{'G':>5}{'M':>5} | {'gunned km':>9}{'lowest gun':>11}{'p10 gun':>8}{'area low':>9} | {'G-lowest':>9}{'G-p10':>6}{'%gun km<G':>10}")
-for f in glob.glob(sys.argv[1] + "/*.json"):
-    key = f.replace("\\", "/").split("/")[-1][:12]
-    if key not in AREAS: continue
-    name, massif, G, M = AREAS[key]
-    runs = json.load(open(f, encoding="utf-8"))["runs"]
-    gun, allz = [], []
-    for r in runs:
-        segs = [(min(a[2], b[2]) / 2 + max(a[2], b[2]) / 2, geo(a, b)) for ln in r["c"] for a, b in zip(ln, ln[1:]) if len(a) > 2 and len(b) > 2 and a[2] and b[2]]
-        allz += [z for z, _ in segs]
-        if r.get("cv", 0) >= 0.5: gun += segs
-    if not gun: print(name, "no gunned runs"); continue
-    lo, p10, alo = min(z for z, _ in gun), wq(gun, 0.10), min(allz)
-    below = sum(l for z, l in gun if z < G) / sum(l for _, l in gun)
-    print(f"{name:17}{massif:21}{G:5}{M:5} | {sum(l for _, l in gun)/1000:9.1f}{lo:11.0f}{p10:8.0f}{alo:9.0f} | {G-lo:9.0f}{G-p10:6.0f}{below:10.0%}")
+if __name__ == "__main__":
+    print(f"{'area':17}{'massif':21}{'G':>5}{'M':>5} | {'gunned km':>9}{'lowest gun':>11}{'p10 gun':>8}{'area low':>9} | {'G-lowest':>9}{'G-p10':>6}{'%gun km<G':>10}")
+    for f in glob.glob(sys.argv[1] + "/*.json"):
+        key = f.replace("\\", "/").split("/")[-1][:12]
+        if key not in AREAS: continue
+        name, massif, G, M = AREAS[key]
+        runs = json.load(open(f, encoding="utf-8"))["runs"]
+        gun, allz = [], []
+        for r in runs:
+            segs = [(min(a[2], b[2]) / 2 + max(a[2], b[2]) / 2, geo(a, b)) for ln in r["c"] for a, b in zip(ln, ln[1:]) if len(a) > 2 and len(b) > 2 and a[2] and b[2]]
+            allz += [z for z, _ in segs]
+            if r.get("cv", 0) >= 0.5: gun += segs
+        if not gun: print(name, "no gunned runs"); continue
+        lo, p10, alo = min(z for z, _ in gun), wq(gun, 0.10), min(allz)
+        below = sum(l for z, l in gun if z < G) / sum(l for _, l in gun)
+        print(f"{name:17}{massif:21}{G:5}{M:5} | {sum(l for _, l in gun)/1000:9.1f}{lo:11.0f}{p10:8.0f}{alo:9.0f} | {G-lo:9.0f}{G-p10:6.0f}{below:10.0%}")
