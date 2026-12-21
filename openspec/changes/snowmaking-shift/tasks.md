@@ -53,18 +53,18 @@ Prerequisite: `snowmaking-shift-adr` is merged, bringing `snowmaking_shift.py`, 
 - [x] 3.4 Add the run popup line "Kept open by snowmaking in most winters, if the guns run (S ≈ N m)" for flagged runs when ticked. Add an About paragraph on S: the most snowmaking can do with enough capacity; runs with no guns mapped gain nothing, so domains with patchy mapping rank lower than they should when ticked. It credits Spandre et al. 2019, Open-Meteo.com (CC BY 4.0) and Copernicus ERA5-Land. Amend the mapped-snowmaking paragraph to say the snow line counts snowmaking only when the box is ticked, and leave the S paragraph out when no domain has S. Verify by reading both states in the browser.
 - [x] 3.5 Render the before-and-after maps (with the page itself in headless Edge: `mapdiff.mjs` only draws the busyness overlay) for three gunned domains: low, middle and high cold hours. Verify: the only changed runs are flagged ones.
 
-## 4. Quarterly job and deploy
+## 4. Daily job and deploy
 
-- [ ] 4.1 Add a `coldhours` job to `.github/workflows/snow-aspect.yml`, with a header comment in the style of the others:
+- [ ] 4.1 Add `.github/workflows/snow-coldhours.yml` (daily cron and `workflow_dispatch`) with a `coldhours` job, with a header comment in the style of the others; cap runs at `MAX_FETCH` (15) and stop at the first 429 (a test covers the cap):
   - download the previous file from `snow-coldhours-latest`, or start empty;
   - run `snowmaking_shift.py --domains`;
   - publish and trigger `deploy.yml` only if `jq -S .domains` changed;
   - the release notes give the domain count, the remaining count, and Open-Meteo's CC BY 4.0 credit;
-  - `timeout-minutes: 150`.
+  - `timeout-minutes: 20`.
 
-  Verify: `workflow_dispatch` on the branch publishes the release.
-- [ ] 4.2 In `deploy.yml`, add the step "Use the latest cold hours", which runs `gh release download snow-coldhours-latest -p snow_coldhours.json -D data --clobber`, or logs "No cold hours published: building without the snowmaking shift". Verify: one deploy run without the release and one with it both succeed, and the live site shows the pill only in the second.
-- [ ] 4.3 Rerun the job by `workflow_dispatch` until it logs "0 … remaining". Verify: the live stats have `ss` on every domain with `smk` > 0 that has a complete season.
+  Verify: after merging, a `workflow_dispatch` run on `main` fetches at most 15 domains and publishes the release.
+- [ ] 4.2 In `deploy.yml`, add the step "Use the latest cold hours", which runs `gh release download snow-coldhours-latest -p snow_coldhours.json -D data --clobber`, or logs "No cold hours published: building without the snowmaking shift". Verify: one deploy run without the release and one with it both succeed, and the live site's About box shows the S paragraph only in the second.
+- [ ] 4.3 Seed the release with a local run's file, then let the daily job run until it logs "0 … remaining". Verify: the live stats have `ss` on every domain with `smk` > 0 that has a complete season.
 
 ## 5. Records
 

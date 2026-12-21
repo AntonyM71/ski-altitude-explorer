@@ -1,0 +1,62 @@
+name: Snowmaking cold hours
+
+# Counts cold hours (wet-bulb below -2 C, per snowmaking season) from Open-Meteo for every domain with mapped snowmaking
+# on the deployed site: the predictor of the snowmaking shift S (snowmaking_shift.py --domains; decision 022).
+#
+# Daily, and polite: each run reuses the published snow_coldhours.json ("snow-coldhours-latest"), fetches at most
+# MAX_FETCH (15) domains that are new, stale (seasons ending more than 3 years back) or moved, and stops at the first
+# rate-limit refusal without retrying. One 10-winter request counts as about 260 of Open-Meteo's free calls, and the
+# quota is shared with everyone on the runner's address, so 15 stays well inside a day's 10,000. Filling about 190
+# domains takes a couple of weeks; after that most days make no request at all, and new domains from the quarterly snow
+# guns are picked up within days. A deploy is triggered only when the domains' hours changed.
+
+on:
+  schedule:
+    - cron: "41 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write # publish the release asset
+  actions: write # trigger the site deploy
+
+concurrency:
+  group: snow-coldhours
+  cancel-in-progress: false
+
+jobs:
+  coldhours:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20 # MAX_FETCH (15) requests of up to a minute each
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+      - name: Previous cold hours
+        run: |
+          if gh release download snow-coldhours-latest -p snow_coldhours.json -D previous; then
+            echo "Published file found: $(jq '.domains | length' previous/snow_coldhours.json) domains"
+          else
+            mkdir -p previous && echo '{"domains": {}}' > previous/snow_coldhours.json
+            echo "Nothing published yet: fetching every gunned domain"
+          fi
+      - name: Fetch
+        run: uv run python snowmaking_shift.py --domains snow_coldhours.json --previous previous/snow_coldhours.json | tee fetch.log
+      - name: Publish and deploy if the hours changed
+        run: |
+          if [ "$(jq -S .domains previous/snow_coldhours.json)" = "$(jq -S .domains snow_coldhours.json)" ]; then
+            echo "Unchanged: $(jq '.domains | length' snow_coldhours.json) domains"
+            exit 0
+          fi
+          {
+            echo "Cold hours per domain with mapped snowmaking, the predictor of the snowmaking shift (decision 022), fetched"
+            echo "by the Quarterly data refresh workflow. Not a software release: the site downloads snow_coldhours.json when"
+            echo "it deploys. Weather data by Open-Meteo.com (CC BY 4.0), from Copernicus ERA5-Land."
+            echo
+            echo "Fetched $(jq -r .fetched snow_coldhours.json): $(cat fetch.log)"
+          } > notes.md
+          gh release view snow-coldhours-latest >/dev/null 2>&1 || gh release create snow-coldhours-latest --latest=false \
+            --title "Snowmaking cold hours" --notes-file notes.md
+          gh release edit snow-coldhours-latest --notes-file notes.md
+          gh release upload snow-coldhours-latest snow_coldhours.json --clobber
+          gh workflow run deploy.yml --ref "${{ github.ref_name }}"

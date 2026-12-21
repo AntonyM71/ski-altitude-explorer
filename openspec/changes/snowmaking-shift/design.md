@@ -8,7 +8,7 @@
 - **The site:**
   - `build_stats.py` already writes, per domain, `median_alt`, `hist`/`gh` and the aspect variants `aa`/`hist_eq`/`gh_eq`, using `shift_bins(bins, s)`. Runs carry `cv`, and the top level carries `snowmaking.covered`.
   - In `index.html`, rankings (around line 776) and the domain histogram (around line 1147) both read `histOf(a)`/`ghOf(a)`. The map (`runFeatures`, `areaFeatures`) and the run profile add `shiftOf(r)` to the threshold.
-- **The quarterly workflow** `snow-aspect.yml` has two independent jobs, `refit` and `cannons`. Each publishes a release asset that `deploy.yml` downloads, the pattern to copy.
+- **The quarterly workflow** `snow-aspect.yml` has two independent jobs, `refit` and `cannons`. Each publishes a release asset that `deploy.yml` downloads, the pattern to copy in a workflow of its own.
 - **The live statistics** list 192 of 5,351 domains with `smk` > 0. Each entry already has `id`, `lat`, `lon` and `median_alt`.
 - **Open-Meteo's free tier** allowed about 25 twenty-year hourly requests an hour in the research. Ten-year requests are half the weight, so a first fill of about 190 domains takes about 4 hours of quota.
 
@@ -40,9 +40,10 @@
    - **Output** `snow_coldhours.json`: `{"fetched", "winters": WINTERS, "source", "domains": {id: {"hours", "alt", "seasons": [first, last], "n"}}}`. Domains that came back with no complete season are left out.
    - *Why the same module:* it reuses `fetch_hourly`/`cold_hours`, with no new dependency.
 
-3. **Workflow job `coldhours`** in `snow-aspect.yml`:
+3. **Its own daily workflow `snow-coldhours.yml`** (job `coldhours`):
    - **Steps:** download the previous `snow_coldhours.json` from `snow-coldhours-latest` (or start empty), run the script, then publish and trigger a deploy only if `domains` changed. The comparison is `jq -S .domains` on both files.
-   - **Timeout:** 150 min, enough for about two hourly windows of quota. The first fill can be finished with `workflow_dispatch` runs, or locally with the same script and `gh release upload`.
+   - **Polite to Open-Meteo:** a 10-winter hourly request counts as about 260 free-tier calls (limits: 5,000 an hour, 10,000 a day, per address, and a runner's address is shared). So a run fetches at most `MAX_FETCH` (15) domains, about 3,900 calls, and stops at the first 429 with no retry. Timeout 20 min.
+   - **Daily, not quarterly:** at 15 a day, the first fill of about 190 domains takes about two weeks (less when seeded with a local run's file by `gh release upload`). After that most days make no request, and domains newly gunned by the quarterly snow guns get S within days. *Alternative:* quarterly with long retries, rejected for hammering a shared quota and filling over a year.
    - **Cache:** `data/coldhours/` is not kept between runs. The published file is the cache.
 
 4. **Build** (`build_stats.py`):
@@ -75,7 +76,7 @@
 
 1. Merge `snowmaking-shift-adr`, which brings decision 022, the module and the fit.
 2. Ship the build and page changes. With no published hours, nothing shows (the "Nothing published yet" scenario).
-3. Ship the job, then run it by `workflow_dispatch` until no domains remain. Each run that changes the file deploys.
+3. Seed `snow-coldhours-latest` with a local run's file, then let the daily job fill the rest. Each run that changes the file deploys.
 4. Render the before-and-after maps (`busyness-engine/bin/mapdiff.mjs`) for a few gunned domains. Mark decision 022 as Accepted.
 
 **Rollback:** delete the `snow-coldhours-latest` release and redeploy. The checkbox goes back to outlining only.

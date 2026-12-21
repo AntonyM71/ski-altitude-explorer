@@ -100,7 +100,7 @@ CACHE = Path(__file__).parent / "data" / "coldhours"
 ARCHIVE = "https://archive-api.open-meteo.com/v1/archive"
 
 
-def fetch_hourly(lat, lon, elevation, start, end):
+def fetch_hourly(lat, lon, elevation, start, end, retries=5):
     """Hourly wet-bulb and air temperature from Open-Meteo's ERA5-Land, corrected to `elevation`, cached on disk.
 
     Weather data by Open-Meteo.com (CC BY 4.0), from Copernicus ERA5-Land. One request per point and period.
@@ -111,13 +111,13 @@ def fetch_hourly(lat, lon, elevation, start, end):
             "latitude": lat, "longitude": lon, "elevation": elevation, "start_date": start, "end_date": end,
             "hourly": "wet_bulb_temperature_2m,temperature_2m", "models": "era5_land", "timezone": "GMT",
         })
-        for attempt in range(6):  # long hourly requests hit Open-Meteo's rate limit: back off and retry
+        for attempt in range(retries + 1):  # long hourly requests hit Open-Meteo's rate limit: back off and retry
             try:
                 with urllib.request.urlopen(f"{ARCHIVE}?{q}", timeout=300) as r:
                     body = r.read()
                 break
             except urllib.error.HTTPError as e:
-                if e.code != 429 or attempt == 5:
+                if e.code != 429 or attempt == retries:
                     raise
                 time.sleep(60 * (attempt + 1))
         CACHE.mkdir(parents=True, exist_ok=True)
@@ -168,6 +168,9 @@ def cold_hours(times, wet_bulb, lat, below=-2.0):
 WINTERS = 10  # most recent complete seasons a domain's cold hours average over
 STALE_YEARS = 3  # refetch a domain when its seasons end more than this before the latest complete one
 ALT_TOL_M = 100  # ...or when its median altitude has moved more than this from the altitude counted at
+# Domains fetched per run at most. A 10-winter hourly request counts as about 260 of Open-Meteo's free calls (5,000 an
+# hour, 10,000 a day, shared with everyone on the same runner address), so 15 stays well inside a day's quota.
+MAX_FETCH = 15
 STATS_URL = "https://antonym71.github.io/ski-altitude-explorer/data/ski_area_stats.json"
 
 
@@ -184,11 +187,12 @@ def needs_fetch(prev, alt, last):
     return prev is None or last - prev["seasons"][1] > STALE_YEARS or abs(alt - prev["alt"]) > ALT_TOL_M
 
 
-def domain_hours(areas, previous, today, fetch=fetch_hourly):
+def domain_hours(areas, previous, today, fetch=fetch_hourly, limit=None):
     """({domain id: hours entry}, domains left unfetched) for every domain with mapped snowmaking.
 
-    Fresh published entries are reused; new domains are fetched first, then the stalest. A rate limit that outlasts
-    fetch_hourly's retries stops the loop: unreached domains keep their published entry and wait for the next run.
+    Fresh published entries are reused; new domains are fetched first, then the stalest. The loop stops after `limit`
+    fetches, or at a rate limit that outlasts `fetch`'s retries: unreached domains keep their published entry and wait
+    for the next run.
     """
     out, todo = {}, []
     for a in areas:
@@ -201,6 +205,8 @@ def domain_hours(areas, previous, today, fetch=fetch_hourly):
             out[a["id"]] = prev
     todo.sort(key=lambda t: t[0])
     for i, (_, a, first, last) in enumerate(todo):
+        if limit is not None and i >= limit:
+            return out | {r["id"]: previous[r["id"]] for _, r, _, _ in todo[i:] if r["id"] in previous}, len(todo) - i
         start, end = season_bounds(first, a["lat"])[0], season_bounds(last, a["lat"])[1] - timedelta(days=1)
         try:
             d = fetch(round(a["lat"], 3), round(a["lon"], 3), a["median_alt"], start.date().isoformat(),
@@ -208,17 +214,14 @@ def domain_hours(areas, previous, today, fetch=fetch_hourly):
         except urllib.error.HTTPError as e:
             if e.code != 429:
                 raise
-            for _, rest, _, _ in todo[i:]:
-                if rest["id"] in previous:
-                    out[rest["id"]] = previous[rest["id"]]
-            return out, len(todo) - i
+            return out | {r["id"]: previous[r["id"]] for _, r, _, _ in todo[i:] if r["id"] in previous}, len(todo) - i
         h, n = cold_hours(d["time"], d["wet_bulb_temperature_2m"], a["lat"])
         if n:
             out[a["id"]] = {"hours": round(h), "alt": a["median_alt"], "seasons": [first, last], "n": n}
     return out, 0
 
 
-def write_domains(out_path, stats=STATS_URL, previous=None, today=None):
+def write_domains(out_path, stats=STATS_URL, previous=None, today=None, limit=MAX_FETCH):
     """Fetch the gunned domains' cold hours and write snow_coldhours.json (published by the quarterly refresh)."""
     if stats.startswith("http"):
         with urllib.request.urlopen(stats, timeout=120) as r:
@@ -226,7 +229,9 @@ def write_domains(out_path, stats=STATS_URL, previous=None, today=None):
     else:
         areas = json.loads(Path(stats).read_text(encoding="utf-8"))["areas"]
     prev = json.loads(Path(previous).read_text(encoding="utf-8")).get("domains", {}) if previous else {}
-    domains, remaining = domain_hours(areas, prev, today or datetime.now())
+    # No retries: a refusal means the shared quota is spent, so stop and leave the rest to the next run.
+    once = lambda *a: fetch_hourly(*a, retries=0)  # noqa: E731
+    domains, remaining = domain_hours(areas, prev, today or datetime.now(), once, limit)
     gunned = sum(a.get("smk", 0) > 0 for a in areas)
     doc = {"fetched": datetime.now().date().isoformat(), "winters": WINTERS, "remaining": remaining,
            "source": "Weather data by Open-Meteo.com (CC BY 4.0), from Copernicus ERA5-Land.",
@@ -256,8 +261,9 @@ if __name__ == "__main__":
     ap.add_argument("--domains", metavar="OUT", help="write the cold hours of every domain with mapped snowmaking")
     ap.add_argument("--stats", default=STATS_URL, help="the site's ski_area_stats.json, a URL or a path")
     ap.add_argument("--previous", help="the last published snow_coldhours.json, whose fresh entries are reused")
+    ap.add_argument("--max", type=int, default=MAX_FETCH, help="domains fetched at most (default %(default)s)")
     args = ap.parse_args()
     if args.domains:
-        write_domains(args.domains, args.stats, args.previous)
+        write_domains(args.domains, args.stats, args.previous, limit=args.max)
     else:
         write()

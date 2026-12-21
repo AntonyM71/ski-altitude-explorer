@@ -131,3 +131,10 @@ def test_domain_hours_leaves_out_no_complete_season():
         return {"hourly": {"time": [], "wet_bulb_temperature_2m": []}}
     out, remaining = sm.domain_hours([area("a")], {}, TODAY, empty)
     assert out == {} and remaining == 0
+
+
+def test_domain_hours_stops_at_limit():
+    prev = {"old": {"hours": 999, "alt": 1500, "seasons": [2010, 2019], "n": 10}}
+    fetch = fake_fetch()
+    out, remaining = sm.domain_hours([area("n1"), area("n2"), area("old")], prev, TODAY, fetch, limit=1)
+    assert len(fetch.calls) == 1 and set(out) == {"n1", "old"} and out["old"]["hours"] == 999 and remaining == 2

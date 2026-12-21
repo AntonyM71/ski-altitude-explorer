@@ -21,8 +21,8 @@ A domain's S SHALL be `intercept` + `slope` × cold hours, with the constants fr
 - **WHEN** a domain lies south of the equator
 - **THEN** its cold hours are counted over May–August
 
-### Requirement: Cold hours per gunned domain, fetched quarterly
-A scheduled job in the quarterly data refresh SHALL take the domains with any run that has mapped snowmaking from the deployed site's statistics. For each, it SHALL count cold hours at the domain's median piste altitude over the `WINTERS` (10) most recent complete seasons. A season is complete when at least `COMPLETE` (95%) of its hours have data.
+### Requirement: Cold hours per gunned domain, fetched daily
+A scheduled daily job SHALL take the domains with any run that has mapped snowmaking from the deployed site's statistics. For each, it SHALL count cold hours at the domain's median piste altitude over the `WINTERS` (10) most recent complete seasons. A season is complete when at least `COMPLETE` (95%) of its hours have data.
 
 #### Scenario: A domain with mapped snowmaking
 - **WHEN** a domain has at least one run with mapped snowmaking
@@ -43,12 +43,20 @@ The job SHALL keep each domain's last published hours, and SHALL fetch a domain 
 - **WHEN** a domain's median altitude has moved 150 m since its hours were counted
 - **THEN** the job fetches its hours again
 
-### Requirement: Rate limits survived
-When the weather service refuses a request for its rate limit, the job SHALL wait and retry. When it still cannot fetch, it SHALL stop fetching, keep every domain fetched so far, publish them, and succeed. Domains it did not reach SHALL be fetched on a later run. A domain whose data has no complete season SHALL get no hours.
+### Requirement: Within the weather service's free quota
+A run SHALL fetch at most `MAX_FETCH` (15) domains. At the first refusal for the service's rate limit it SHALL stop without retrying. Either way it SHALL keep every domain fetched so far, publish them, and succeed, and domains it did not reach SHALL be fetched on a later run. A domain whose data has no complete season SHALL get no hours.
 
-#### Scenario: The hourly limit is reached
-- **WHEN** the service keeps refusing requests part-way through the job
-- **THEN** the hours fetched so far are published, and the next run fetches the rest
+#### Scenario: More domains than one run fetches
+- **WHEN** 40 domains need fetching
+- **THEN** the run fetches 15, publishes them, and later runs fetch the rest
+
+#### Scenario: The rate limit is reached
+- **WHEN** the service refuses a request part-way through the run
+- **THEN** no further request is made, the hours fetched so far are published, and the next run carries on
+
+#### Scenario: Nothing to fetch
+- **WHEN** every gunned domain's hours are fresh
+- **THEN** the run makes no request to the weather service and publishes nothing
 
 #### Scenario: Missing data
 - **WHEN** a domain's data has no complete season
