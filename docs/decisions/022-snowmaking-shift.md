@@ -214,12 +214,14 @@ From [prototypes/shift_checks.py](../../prototypes/shift_checks.py), with cold h
    - The fit uses hours at the natural line, but on the page the natural line is the reader's slider, and recomputing for every position would cost a request per domain per altitude. The median altitude follows decision 020's choice for A.
    - Only domains with mapped snowmaking need an S: about 150 of 4,902.
    - **Few calls:** one Open-Meteo request per such domain, cached and published like the snow guns: in the quarterly data refresh, not at every deploy. A refresh fetches only domains new to snowmaking. A domain is fetched again only when its 10 winters are more than a few years old. The page makes no calls; it reads S from the build's output.
-3. **A "Count snowmaking" checkbox, off by default** (the owner's decision, 2026-12-21). It moves every run with decision 021's flag down by its domain's S on the map, the run profile and the histogram. Not in the rankings while mapping is this uneven.
+3. **One "Snowmaking" checkbox, off by default** (the owner's decision, 2026-12-21). Decision 021's outline checkbox, which was on by default, becomes this checkbox. Ticked, it outlines every run with decision 021's flag and counts that run as if the snow line were its domain's S lower. That applies everywhere the site uses the snow line: the domain statistics and their ranking (with the grade filters), the map, the run profile and the histogram. So the map and the statistics always agree, as with aspect.
+   - **The cost:** uneven mapping then moves the ranking. A resort whose guns aren't mapped gains nothing and ranks below one with the same guns mapped. That's why the box is off by default, and why the About box says runs with no guns mapped gain nothing.
+   - Shared links carry `sm=1` when it's on. Older links with `sm=0` still open with it off.
 4. **With "Adjust for aspect" also ticked,** the two shifts add. S was fitted on groomed pistes regardless of aspect, so this counts a sunny gunned run as less reliable than a shady one, which is right in direction. The size of that combination is untested.
 5. **The page's words:** "kept open by snowmaking in most winters, if the guns run". It never says "open today". The About box explains that S is the most snowmaking can do, and that runs with no guns mapped gain nothing.
 6. **Credits:** Spandre et al. 2019 for S; Open-Meteo.com (CC BY 4.0) and Copernicus ERA5-Land for the cold hours.
 
-The checkbox, the build step that fetches each domain's cold hours, and before-and-after maps are a separate implementation plan.
+The checkbox, the quarterly job that fetches each domain's cold hours, the build step and before-and-after maps are specified in the OpenSpec change `snowmaking-shift`.
 
 ## Open
 
@@ -236,5 +238,5 @@ The checkbox, the build step that fetches each domain's cold hours, and before-a
 - **Per-massif S from Spandre's table, regional medians elsewhere:** exact inside France and the Pyrenees, but a guess everywhere else, and wrong at the floor massifs.
 - **S from the natural line's altitude G:** r = 0.74 against 0.85, and G isn't known outside France.
 - **A separate map layer** ("kept open by snowmaking") instead of a shift: it keeps the questions apart, but the owner chose the shift, which works like aspect.
-- **Using S in the rankings:** rejected while mapping is uneven.
+- **A separate "Count snowmaking" checkbox, kept out of the rankings** (this decision's first version, 2026-12-21): it kept uneven mapping out of the ranking, but the map and the statistics disagreed while it was ticked, and there were two checkboxes for one idea.
 - **Copernicus MTMSI as the main source:** the first choice, blocked by the Climate Data Store's sign-up. Kept as a refinement.
