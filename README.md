@@ -10,7 +10,7 @@ A resort can advertise 250 km of pistes that are mostly low, while a smaller one
 
 The page is split in two.
 
-**Left: every domain that matches your filters** (region, countries, minimum size, linked domains, piste grades, and "Adjust for aspect", on by default)
+**Left: every domain that matches your filters** (region, countries, minimum size, linked domains, bus links, piste grades, and "Adjust for aspect", on by default)
 
 - **Size against high piste**: total piste km against km above the snow line, on one square scale so the diagonal is a true 45°. Dots are coloured by median altitude, and dotted lines mark 25%, 50% and 75% of piste above the snow line. Scroll to zoom, drag to pan.
 - **Index**: the same domains ranked by km above the snow line, with an altitude profile strip per row.
@@ -71,6 +71,8 @@ Domains come from OpenSkiMap, which lists both linked areas (Les Trois Vallées)
 OpenSkiMap doesn't group every linked domain; the Via Lattea, for example, exists only as its separate resorts. So the build also joins top-level areas that touch: where a run or lift of one ends within 30 m (`SNAP_M`) of a run or lift of another, or a run is tagged to both. Links chain, so Montgenèvre, Claviere, Sansicario, Sestriere and Sauze d'Oulx become one domain. Each joined set becomes a new domain holding every run and lift of its members once, with the members as its sub-areas. It takes a name from `LINKED_NAMES` if one of its members is listed there (for example "Sestriere" gives "Via Lattea"), otherwise its largest member's name, or the first few names joined. The build prints every joined set so they can be checked.
 
 Lift-pass networks of unlinked valleys would otherwise top the ranking. These are listed by hand in `PASS_NETWORKS` in `build_stats.py` (currently Dolomiti Superski and Ski amadé). They are never treated as a parent, and are hidden in the linked view.
+
+**Bus-linked domains** ([decision 023](docs/decisions/023-bus-linked-domains.md)) are linked domains a short, frequent ski bus apart on one lift pass, such as Chamonix's areas. They are listed by hand in `BUS_LINKS` in `build_stats.py`, each with the OpenSkiMap names of the ski areas it joins; a listed ski area brings in the whole linked domain it belongs to. Each becomes a domain holding every run and lift of its members once. The members stay linked domains. The "Count bus links" checkbox (off by default, `bus=1` in a shared link) shows each bus-linked domain in its members' place. The build reports listed names it can't find, and stops on a name shared by two ski areas. Bus-linked domains get no busyness, since skiers can't move between their members on the network.
 
 ### Regions
 

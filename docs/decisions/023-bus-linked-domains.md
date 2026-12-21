@@ -15,7 +15,7 @@ OpenSkiMap is inconsistent here. It groups some bus-linked valleys as one ski ar
 1. **A bus-linked domain** joins linked domains a short ski bus apart, within one valley or town, on the same lift pass. Longer journeys between separate valleys make a **pass network** instead (Dolomiti Superski, Ski amadé, and the Zillertal Superskipass with Hintertux).
 2. **Listed by hand** in `BUS_LINKS` in `build_stats.py`: a name and the OpenSkiMap names of the ski areas it joins. Each listed ski area brings in the whole linked domain it belongs to. There's no automatic inference: OpenSkiMap has no bus or pass data, and distance alone would join valleys that no bus links.
 3. **First sets** (the owner's choice, 2026-12-21):
-   - **Chamonix:** Brévent/Flégère (Chamonix), Les Grands Montets, Balme - Vallorcine, Les Houches - Saint-Gervais, and the village areas Petit Chamonix, La Poya, Les Planards, Le Tourchet and Les Chosalets.
+   - **Chamonix:** Brévent/Flégère (Chamonix), Les Grands Montets, Balme - Vallorcine, Les Houches - Saint-Gervais, and the village areas La Poya, Les Planards, Le Tourchet and Les Chosalets. ("Petit Chamonix" in OpenSkiMap is in Quebec, not Chamonix.)
    - **Davos Klosters:** Parsenn, Jakobshorn, Madrisa, Rinerhorn, Schatzalp/Strela and Bündalift – Davos.
 4. **Counted like a joined domain:** every run and lift of its members once. Members stay linked domains in their own right; they don't become sub-areas.
 5. **A "Count bus links" checkbox, off by default.** On, each bus-linked domain replaces its members in the ranking. Off, the site ranks linked domains as before.

@@ -2,7 +2,7 @@
 
 ## 1. Decision record
 
-- [x] 1.1 Write `docs/decisions/023-bus-linked-domains.md` (status Proposed), with its row in the decisions index. It covers the definition from `GLOSSARY.md`, the first sets (Chamonix: Brévent/Flégère, Les Grands Montets, Balme–Vallorcine, Petit Chamonix, La Poya, Les Planards, Le Tourchet, Les Chosalets; Davos Klosters: Parsenn, Jakobshorn, Madrisa, Rinerhorn, Schatzalp/Strela, Bündalift), why Les Portes du Soleil and Mayrhofen Hippach are not split, and why Hintertux is a pass network. Verify that every link in it resolves.
+- [x] 1.1 Write `docs/decisions/023-bus-linked-domains.md` (status Proposed), with its row in the decisions index. It covers the definition from `GLOSSARY.md`, the first sets (Chamonix: Brévent/Flégère, Les Grands Montets, Balme–Vallorcine, Les Houches – Saint-Gervais, La Poya, Les Planards, Le Tourchet, Les Chosalets; Davos Klosters: Parsenn, Jakobshorn, Madrisa, Rinerhorn, Schatzalp/Strela, Bündalift), why Les Portes du Soleil and Mayrhofen Hippach are not split, and why Hintertux is a pass network. Verify that every link in it resolves.
 - [x] 1.2 Ask the owner whether Les Houches – Saint-Gervais belongs to the Chamonix set, and record the answer in 023. Verify that 023 states it.
 
 ## 2. Build
@@ -14,10 +14,10 @@
 
 ## 3. Page
 
-- [ ] 3.1 Add the "Count bus links" checkbox beside "Linked domains": off by default, disabled while "Linked domains" is unticked, read from and written to shared links as `bus=1` only when on. Verify in the browser that a link with `bus=1` reopens ticked and one without opens unticked.
-- [ ] 3.2 Extend the domain filter and search pinning as in design.md. Verify in the browser each scenario of "Which domains are shown" and "Search reaches hidden domains", with the Chamonix set.
-- [ ] 3.3 Add the title-card and search wording ("linking by ski bus …", "linked by ski bus to …"). Verify on a bus-linked domain and on one of its members.
-- [ ] 3.4 Explain bus-linked domains in the About box, and update `README.md`'s "Linked domains and pass networks". Verify that both name the checkbox and say the list is kept by hand.
+- [x] 3.1 Add the "Count bus links" checkbox beside "Linked domains": off by default, disabled while "Linked domains" is unticked, read from and written to shared links as `bus=1` only when on. Verify in the browser that a link with `bus=1` reopens ticked and one without opens unticked.
+- [x] 3.2 Extend the domain filter and search pinning as in design.md. Verify in the browser each scenario of "Which domains are shown" and "Search reaches hidden domains", with the Chamonix set.
+- [x] 3.3 Add the title-card and search wording ("linking by ski bus …", "linked by ski bus to …"). Verify on a bus-linked domain and on one of its members.
+- [x] 3.4 Explain bus-linked domains in the About box, and update `README.md`'s "Linked domains and pass networks". Verify that both name the checkbox and say the list is kept by hand.
 
 ## Workflow follow-up
 

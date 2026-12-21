@@ -76,7 +76,7 @@ LINKED_NAMES = {
 # bringing in the whole linked domain it belongs to.
 BUS_LINKS = {
     "Chamonix": ["Brévent/Flégère (Chamonix)", "Les Grands Montets", "Balme - Vallorcine",
-                 "Les Houches - Saint-Gervais", "Petit Chamonix", "La Poya (Chamonix)", "Les Planards (Chamonix)",
+                 "Les Houches - Saint-Gervais", "La Poya (Chamonix)", "Les Planards (Chamonix)",
                  "Le Tourchet (Chamonix)", "Les Chosalets (Chamonix)"],
     "Davos Klosters": ["Parsenn", "Jakobshorn", "Madrisa", "Rinerhorn", "Schatzalp/Strela", "Bündalift – Davos"],
 }
