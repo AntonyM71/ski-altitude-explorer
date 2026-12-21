@@ -1,6 +1,6 @@
 # 022. Snowmaking: how much lower a gunned run stays skiable
 
-**Status:** Proposed: evidence gathered; what to build is still open.
+**Status:** Proposed: accepted once deployed.
 
 **Builds on:** [020](020-snow-by-aspect.md) (the aspect shift, from the same Météo-France massifs and snow model family) and [021](021-mapped-snowmaking.md) (which runs have mapped snowmaking).
 
@@ -199,29 +199,42 @@ From [prototypes/shift_checks.py](../../prototypes/shift_checks.py), with cold h
 
 ## What the results mean
 
-- **S is large.** At 340–1,580 m, and typically 900 m, it is two to three times the aspect shift (A, 220–490 m). In most resorts, a gunned run would count as skiable wherever the snow line sits within about a kilometre above it. An adjustment would act almost like an on/off switch for gunned runs, not a fine correction.
-- **S assumes the whole piste is equipped** and that snow is made whenever it's cold enough, with no limit on water or capacity. A real run gets that only where its guns cover it. Decision 021's flag (at least half the length within 75 m of a gun) is the closest approximation we have.
-- **S is about snow quantity over the season,** not about quality or today's conditions. It says nothing about ice, and it stops at 1 March, so spring isn't covered.
-- **Uneven mapping would decide the result.** Only resorts whose guns are mapped would gain S. Decision 021 found Grandvalira and Serre Chevalier well mapped, and Val Thorens (66 guns mapped against about 395) and Tignes (46 against about 430) mostly unmapped. With shifts this large, the rankings would reward mapping, not snowmaking.
-- **The data is fixed.** Unlike aspect, the model output isn't published, so S can't be re-fitted quarterly. It would be constants from one paper, for 1986–2005.
+- **S is large.** It runs from about 500 m in mild, damp places to about 1,280 m in cold, dry ones, two to three times the aspect shift (A, 220–490 m). In most resorts, a gunned run counts as skiable wherever the snow line sits within about a kilometre above it. The adjustment acts almost like an on/off switch for gunned runs, not a fine correction.
+- **S is the most snowmaking can do.** Spandre's scenario has the whole piste equipped and no limit on water or capacity. A real run gets that only where its guns cover it; decision 021's flag (at least half the length within 75 m of a gun) is the closest approximation we have. Patscherkofel hints that a real resort may do somewhat less.
+- **S is about snow quantity over the season,** not quality or today's conditions. It says nothing about ice, and snowmaking stops at 1 March in the scenario, so spring isn't covered.
+- **Uneven mapping would decide any ranking.** Only resorts whose guns are mapped gain S. Decision 021 found Grandvalira and Serre Chevalier well mapped, and Val Thorens (66 guns mapped against about 395) and Tignes (46 against about 430) mostly unmapped. With shifts this large, rankings would reward mapping, not snowmaking.
+- **The fit is fixed; the cold hours are not.** The constants come from one paper's 1986–2005 simulations and can't be re-fitted without new managed-snow data. The cold hours can be recomputed for any place and any recent winters.
 
 ## Decision
 
-Not yet made. The evidence supports a per-massif S, with regional medians outside the French massifs, applied only to runs with mapped snowmaking. It does not support adding S to the rankings while mapping is this uneven. Two forms remain:
+1. **S comes from cold hours:** S = −21 + 0.464 × cold hours, where cold hours are the mean hours per snowmaking season with a wet-bulb temperature below −2 °C. The season is November–February in the north and May–August in the south.
+   - Hours are held to the fitted range (1,116–2,814), so S stays within about 500–1,280 m. It is never extrapolated, the way aspect holds altitude.
+   - The constants are committed in [snowmaking_shift.json](../../snowmaking_shift.json), written by [snowmaking_shift.py](../../snowmaking_shift.py).
+2. **One S per domain,** from the cold hours at the domain's median piste altitude over the 10 most recent complete winters, from Open-Meteo (ERA5-Land, corrected to that altitude).
+   - The fit uses hours at the natural line, but on the page the natural line is the reader's slider, and recomputing for every position would cost a request per domain per altitude. The median altitude follows decision 020's choice for A.
+   - Only domains with mapped snowmaking need an S: about 150 of 4,902.
+   - **Few calls:** one Open-Meteo request per such domain, cached and published like the snow guns: in the quarterly data refresh, not at every deploy. A refresh fetches only domains new to snowmaking. A domain is fetched again only when its 10 winters are more than a few years old. The page makes no calls; it reads S from the build's output.
+3. **A "Count snowmaking" checkbox, off by default** (the owner's decision, 2026-12-21). It moves every run with decision 021's flag down by its domain's S on the map, the run profile and the histogram. Not in the rankings while mapping is this uneven.
+4. **With "Adjust for aspect" also ticked,** the two shifts add. S was fitted on groomed pistes regardless of aspect, so this counts a sunny gunned run as less reliable than a shady one, which is right in direction. The size of that combination is untested.
+5. **The page's words:** "kept open by snowmaking in most winters, if the guns run". It never says "open today". The About box explains that S is the most snowmaking can do, and that runs with no guns mapped gain nothing.
+6. **Credits:** Spandre et al. 2019 for S; Open-Meteo.com (CC BY 4.0) and Copernicus ERA5-Land for the cold hours.
 
-1. **A shift, like aspect.** A "Count snowmaking" checkbox, off by default, that moves each gunned run down by S on the map, the run profile and the histogram, but not in the rankings.
-2. **A separate map layer.** Shows gunned runs as "kept open by snowmaking" below the natural snow line. It answers a different question ("reliable over a season if the guns run") from the snow line slider ("where is natural snow"), without mixing the two.
+The checkbox, the build step that fetches each domain's cold hours, and before-and-after maps are a separate implementation plan.
 
 ## Open
 
-- **Which form,** and how to word it so a reader doesn't take S for today's conditions.
-- **Massifs outside the paper.** Outside the French Alps and the Pyrenees: use the median S for the nearest region, a single overall figure, or nothing.
-- **The floor.** In 10 of the 23 Alpine massifs, including Pelvoux and Thabor around Serre Chevalier, S is a lower bound. Use it as it is, or replace it with the region's median among the massifs not at the floor.
-- **Checking it.** Opening records for low gunned runs on days when the natural snow line was above them would test S directly. No historical source for opening records has been found yet.
-- **Ice.** The owner's observations suggest gunned runs are icier. That would need its own evidence and its own treatment.
+- **Opening records.** Records of low gunned runs open on days when the natural line was above them would test S directly. No historical source has been found.
+- **Ice.** The owner's observations suggest gunned runs are icier. That needs its own evidence and treatment.
+- **Copernicus refinements** (C1–C6 in [the research plan](../superpowers/plans/2026-12-21-snowmaking-shift-research.md)). MTMSI would give a model-computed S for every European region, and test whether the 150–200 m buffer in older Alpine work is down to definitions. It's blocked by the Climate Data Store's sign-up, and its documentation says it will be removed, so it should be downloaded at the first chance.
+- **The predictor's altitude.** Hours at G − 300 m weren't tried (the owner's call, 2026-12-21). Nor was whether S changes much between a domain's median altitude and its natural line.
+- **Weak spots of the cold hours:** enclosed valley basins (Open-Meteo too warm: Tahoe, Thredbo Village), the Australian high country (slightly warm) and marginal climates. Below the fitted range, S is held at about 500 m, which the Thredbo check suggests is conservative.
+- **Overstatement.** S assumes unlimited capacity. A cap per domain, for example from guns per km, would need evidence on what real systems achieve.
 
 ## Alternatives considered
 
 - **A single S for everywhere** (about 900 m): simpler, but it hides a range of 450–1,580 m across massifs.
-- **Using S in the rankings:** rejected while mapping is uneven (see What the results mean).
-- **Fitting S ourselves:** we have no open source of managed-snow simulations or of run opening records.
+- **Per-massif S from Spandre's table, regional medians elsewhere:** exact inside France and the Pyrenees, but a guess everywhere else, and wrong at the floor massifs.
+- **S from the natural line's altitude G:** r = 0.74 against 0.85, and G isn't known outside France.
+- **A separate map layer** ("kept open by snowmaking") instead of a shift: it keeps the questions apart, but the owner chose the shift, which works like aspect.
+- **Using S in the rankings:** rejected while mapping is uneven.
+- **Copernicus MTMSI as the main source:** the first choice, blocked by the Climate Data Store's sign-up. Kept as a refinement.

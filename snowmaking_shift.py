@@ -6,7 +6,6 @@ fitted on. See docs/superpowers/plans/2026-12-21-snowmaking-shift-research.md.
 
 import json
 import math
-import sys
 import time
 import urllib.error
 import urllib.parse
@@ -166,6 +165,17 @@ def cold_hours(times, wet_bulb, lat, below=-2.0):
     return (sum(cold[s] for s in full) / len(full) if full else 0.0), len(full)
 
 
+def write(path=Path(__file__).parent / "snowmaking_shift.json"):
+    """Fit, print the table, and write the constants the build applies (decision 022)."""
+    fit = report()
+    doc = {k: round(v, 3) if k in ("slope", "r") else round(v) for k, v in fit.items()}
+    doc |= {"threshold_c": -2.0, "seasons": [SEASONS[0], SEASONS[1]],
+            "massifs": sum(not v[3] for v in SPANDRE.values()), "fitted": datetime.now().date().isoformat(),
+            "source": "S: Spandre et al. 2019, The Cryosphere 13:1325, Table A1. Cold hours: weather data by "
+                      "Open-Meteo.com (CC BY 4.0), from Copernicus ERA5-Land."}
+    path.write_text(json.dumps(doc, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    print(f"wrote {path}")
+
+
 if __name__ == "__main__":
-    # uv run python snowmaking_shift.py [metres below G]: fit S to cold hours on Spandre's massifs (research task 3)
-    report(int(sys.argv[1]) if len(sys.argv) > 1 else 0)
+    write()  # uv run python snowmaking_shift.py: fit S to cold hours on Spandre's massifs, write snowmaking_shift.json

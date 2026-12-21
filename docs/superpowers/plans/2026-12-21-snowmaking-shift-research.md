@@ -124,14 +124,16 @@
 
 ### Task 6: Decide 022
 
-- [ ] **Step 1:** rewrite 022's Decision section:
+- [x] **Step 1:** rewrite 022's Decision section:
   - the fit, its clamps and its credit;
   - the checks it passed and failed;
   - what's left to the Copernicus refinements.
 
   Close the Open items it settles (massifs outside the paper, checking it).
-- [ ] **Step 2:** commit `snowmaking_shift.json` (the fit's constants and the hours range), on the pattern of `snow_aspect.json`.
-- [ ] **Step 3:** stop here. The checkbox, the build changes and the before/after maps are a separate implementation plan, written once 022 is accepted.
+- [x] **Step 2:** commit `snowmaking_shift.json` (the fit's constants and the hours range), on the pattern of `snow_aspect.json`.
+- [x] **Step 3:** stop here. The checkbox, the build changes and the before/after maps are a separate implementation plan, written once 022 is accepted.
+
+**Outcome (2026-12-21):** 022 decided: S from cold hours, one S per domain at its median altitude, the checkbox off by default, one cached Open-Meteo request per gunned domain in the quarterly refresh. Constants in snowmaking_shift.json.
 
 ---
 
