@@ -2,15 +2,15 @@
 
 ## 1. Decision record
 
-- [ ] 1.1 Write `docs/decisions/023-bus-linked-domains.md` (status Proposed), with its row in the decisions index. It covers the definition from `GLOSSARY.md`, the first sets (Chamonix: Brévent/Flégère, Les Grands Montets, Balme–Vallorcine, Petit Chamonix, La Poya, Les Planards, Le Tourchet, Les Chosalets; Davos Klosters: Parsenn, Jakobshorn, Madrisa, Rinerhorn, Schatzalp/Strela, Bündalift), why Les Portes du Soleil and Mayrhofen Hippach are not split, and why Hintertux is a pass network. Verify that every link in it resolves.
-- [ ] 1.2 Ask the owner whether Les Houches – Saint-Gervais belongs to the Chamonix set, and record the answer in 023. Verify that 023 states it.
+- [x] 1.1 Write `docs/decisions/023-bus-linked-domains.md` (status Proposed), with its row in the decisions index. It covers the definition from `GLOSSARY.md`, the first sets (Chamonix: Brévent/Flégère, Les Grands Montets, Balme–Vallorcine, Petit Chamonix, La Poya, Les Planards, Le Tourchet, Les Chosalets; Davos Klosters: Parsenn, Jakobshorn, Madrisa, Rinerhorn, Schatzalp/Strela, Bündalift), why Les Portes du Soleil and Mayrhofen Hippach are not split, and why Hintertux is a pass network. Verify that every link in it resolves.
+- [x] 1.2 Ask the owner whether Les Houches – Saint-Gervais belongs to the Chamonix set, and record the answer in 023. Verify that 023 states it.
 
 ## 2. Build
 
-- [ ] 2.1 Add `BUS_LINKS` to `build_stats.py`, and a resolver from listed names to distinct linked domains: unresolved names reported, a name matching several ski areas or a pass network failing, a linked domain in two sets failing. Verify with `tests/test_build_bus_links.py` on small fixtures covering each scenario of "A listing that doesn't resolve".
-- [ ] 2.2 Make each bus-linked domain from its members' flattened areas with `linked_domain`: id `bus-` + hash of its name, listed name, `bus` member names, and `bus_parent` on each member. Verify in the test that a run tagged to two members counts once, members' own statistics are unchanged, and the id doesn't change when a member is added.
-- [ ] 2.3 Leave bus-linked domains out of `domains.json`, keeping their members. Verify in the test, and check that `busyness-pipeline`'s "A bus-linked domain" scenario holds.
-- [ ] 2.4 Run the full build. Verify that it prints the bus-linked domains with their members and km, reports no unresolved names, and that `stats.json` holds both sets.
+- [x] 2.1 Add `BUS_LINKS` to `build_stats.py`, and a resolver from listed names to distinct linked domains: unresolved names reported, a name matching several ski areas or a pass network failing, a linked domain in two sets failing. Verify with `tests/test_build_bus_links.py` on small fixtures covering each scenario of "A listing that doesn't resolve".
+- [x] 2.2 Make each bus-linked domain from its members' flattened areas with `linked_domain`: id `bus-` + hash of its name, listed name, `bus` member names, and `bus_parent` on each member. Verify in the test that a run tagged to two members counts once, members' own statistics are unchanged, and the id doesn't change when a member is added.
+- [x] 2.3 Leave bus-linked domains out of `domains.json`, keeping their members. Verify in the test, and check that `busyness-pipeline`'s "A bus-linked domain" scenario holds.
+- [x] 2.4 Run the full build. Verify that it prints the bus-linked domains with their members and km, reports no unresolved names, and that `stats.json` holds both sets.
 
 ## 3. Page
 

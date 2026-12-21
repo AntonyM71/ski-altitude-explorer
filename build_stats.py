@@ -71,6 +71,16 @@ LINKED_NAMES = {
     "志賀高原 横手山スキー場, Shiga Kogen Yokoteyama Ski Area": "Shiga Kogen Yokoteyama and Shibutoge",
 }
 
+# Bus-linked domains (decision 023): linked domains a short ski bus apart on one lift pass, shown in their members'
+# place when "Count bus links" is ticked. Keyed by the domain's name; values are OpenSkiMap ski-area names, each
+# bringing in the whole linked domain it belongs to.
+BUS_LINKS = {
+    "Chamonix": ["Brévent/Flégère (Chamonix)", "Les Grands Montets", "Balme - Vallorcine",
+                 "Les Houches - Saint-Gervais", "Petit Chamonix", "La Poya (Chamonix)", "Les Planards (Chamonix)",
+                 "Le Tourchet (Chamonix)", "Les Chosalets (Chamonix)"],
+    "Davos Klosters": ["Parsenn", "Jakobshorn", "Madrisa", "Rinerhorn", "Schatzalp/Strela", "Bündalift – Davos"],
+}
+
 geod = Geod(ellps="WGS84")
 
 # OpenSkiMap difficulty -> European grade index: 0 green, 1 blue, 2 red, 3 black, 4 ungraded.
@@ -548,6 +558,18 @@ def main():
     for a in linked:
         print(f"  {a['km']:6.0f} km  {a['name']}: {', '.join(a['linked'])}")
 
+    # Bus-linked domains (decision 023): their members stay linked domains, marked with bus_parent.
+    by_id = {a["id"]: a for a in out}  # now with the joined domains
+    bus_sets = resolve_bus_links(BUS_LINKS, by_id, pass_ids)
+    for name, members in bus_sets.items():
+        dom = bus_domain(name, members, by_id, linked_members, parent, run_info, lift_info, snow=cannons is not None,
+                         hours=hours)
+        areas = bus_areas(members, linked_members)
+        area_lines[dom["id"]] = [j for a in areas for j in area_lines_of(a, parent, area_lines)]
+        run_lines[dom["id"]], lift_lines[dom["id"]] = dom.pop("_runs"), dom.pop("_lifts")
+        out.append(dom)
+        print(f"  {dom['km']:6.0f} km  {name} (bus-linked): {', '.join(dom['bus'])}")
+
     # Refuse to publish if the download was truncated or the schema changed.
     if len(out) < 3000 or not any(a["name"] == "Les Trois Vallées" for a in out):
         raise SystemExit(f"sanity check failed: only {len(out)} ski areas, or Les Trois Vallées missing")
@@ -573,7 +595,7 @@ def main():
     # busyness pipeline uses exactly the site's membership. A feature belongs if any of its ski areas is listed.
     domains = {}
     for a in out:
-        if a["parent"] or a["pass_network"]:
+        if a["parent"] or a["pass_network"] or a.get("bus"):  # no busyness across a bus link: members are modelled
             continue
         members = linked_members.get(a["id"])
         areas = sorted({x for m in members for x in [m, *descendants(m, parent)]}) if members else [a["id"]]
@@ -744,8 +766,67 @@ def find_linked_sets(ends, parent, pass_ids, shared, run_count, area_only):
     return [sorted(m, key=lambda a: -run_count[a]) for m in sets.values()]
 
 
-def linked_domain(members, by_id, parent, run_info, lift_info, snow=False, hours=None):
-    """A synthetic domain for a linked set: every run and lift of its members and their sub-areas, counted once."""
+def resolve_bus_links(bus_links, by_id, pass_ids):
+    """{bus-linked name: [member linked-domain ids]} from listed ski-area names (decision 023).
+
+    by_id holds every domain, joined ones included, with "parent" set for sub-areas and joined members. A name that
+    matches nothing is reported and left out; one that matches several ski areas, or a pass network, or a linked domain
+    listed under two names, stops the build. A set left with fewer than two members is dropped.
+    """
+    ids_by_name = defaultdict(list)
+    for aid, a in by_id.items():
+        if not aid.startswith("linked-"):  # joined domains may share a member's name
+            ids_by_name[a["name"]].append(aid)
+    out, owner = {}, {}
+    for name, listed in bus_links.items():
+        members = []
+        for n in listed:
+            found = ids_by_name.get(n, [])
+            if not found:
+                print(f"  bus link {name}: no ski area named {n!r}")
+                continue
+            if len(found) > 1:
+                raise SystemExit(f"bus link {name}: {len(found)} ski areas are named {n!r}")
+            if found[0] in pass_ids:
+                raise SystemExit(f"bus link {name}: {n!r} is a pass network")
+            top = found[0]
+            while by_id[top]["parent"]:
+                top = by_id[top]["parent"]
+            if owner.setdefault(top, name) != name:
+                raise SystemExit(f"bus link {name}: {by_id[top]['name']!r} is already in {owner[top]}")
+            if top not in members:
+                members.append(top)
+        if len(members) < 2:
+            print(f"  bus link {name}: fewer than two linked domains, skipped")
+            continue
+        out[name] = members
+    return out
+
+
+def bus_id(name):
+    """A bus-linked domain's id, from its listed name, so it survives members being added or removed."""
+    return "bus-" + hashlib.sha1(name.encode()).hexdigest()[:16]
+
+
+def bus_areas(members, linked_members):
+    """A bus-linked domain's top-level ski areas: each joined member expanded into the areas it joined."""
+    return [a for m in members for a in linked_members.get(m, [m])]
+
+
+def bus_domain(name, members, by_id, linked_members, parent, run_info, lift_info, snow=False, hours=None):
+    """A bus-linked domain, counted like a joined domain from its members' areas; marks each member's bus_parent."""
+    dom = linked_domain(bus_areas(members, linked_members), by_id, parent, run_info, lift_info, snow=snow, hours=hours,
+                        dom_id=bus_id(name))
+    del dom["linked"]
+    dom |= {"name": name, "bus": [by_id[m]["name"] for m in sorted(members, key=lambda m: -by_id[m]["km"])]}
+    for m in members:
+        by_id[m]["bus_parent"] = dom["id"]
+    return dom
+
+
+def linked_domain(members, by_id, parent, run_info, lift_info, snow=False, hours=None, dom_id=None):
+    """A synthetic domain for a linked set: every run and lift of its members and their sub-areas, counted once.
+    dom_id overrides the id taken from the largest member (bus-linked domains)."""
     ms = sorted((by_id[m] for m in members), key=lambda a: -a["km"])
     member_ids = set(members)
     bins, grade_bins, runs, lifts = Counter(), defaultdict(Counter), [], []
@@ -779,7 +860,7 @@ def linked_domain(members, by_id, parent, run_info, lift_info, snow=False, hours
     w = [a["km"] or 0.01 for a in placed]
     dom = {
         # From the member with the most runs, so the id (and shared links to it) survive members joining or leaving.
-        "id": "linked-" + hashlib.sha1(members[0].encode()).hexdigest()[:16],
+        "id": dom_id or "linked-" + hashlib.sha1(members[0].encode()).hexdigest()[:16],
         "name": name,
         "countries": list(dict.fromkeys(c for a in ms for c in a["countries"])),
         "lon": sum(a["lon"] * k for a, k in zip(placed, w)) / sum(w) if placed else None,
