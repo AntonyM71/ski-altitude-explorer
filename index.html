@@ -423,7 +423,7 @@ body.mapmode .maplegend .modalsnow { display: inline-flex; }
     <output id="thrOut" for="thr">2,000 m</output>
   </div>
   <label class="pill" title="Count each piste at the altitude where a north face (a south face in the southern hemisphere) would hold the same snow. The difference grows with the resort's altitude. From Météo-France's snow model."><input id="aspect" type="checkbox" checked> Adjust for aspect</label>
-  <label class="pill" id="smPill" hidden title="Outline runs with snow guns mapped in OpenStreetMap along at least half their length. Some resorts' guns are only partly mapped, so a run without an outline may still have snowmaking."><input id="sm" type="checkbox" checked> Snowmaking</label>
+  <label class="pill" id="smPill" hidden title="Outline runs with snow guns mapped in OpenStreetMap along at least half their length, and count them as kept open by snowmaking below the snow line. Some resorts' guns are only partly mapped, so a run without an outline may still have snowmaking."><input id="sm" type="checkbox"> Snowmaking</label>
   <div class="find">
     <input id="find" type="search" placeholder="Find a domain or resort" autocomplete="off"
       role="combobox" aria-expanded="false" aria-controls="findList" aria-autocomplete="list" aria-label="Find a domain or resort">
@@ -560,10 +560,13 @@ body.mapmode .maplegend .modalsnow { display: inline-flex; }
     <p>Domains come from OpenSkiMap, which groups resorts into linked areas such as Les Trois Vallées. Some linked domains, such as the Via Lattea, aren't grouped there, so this site joins resorts whose pistes or lifts meet: where a run or lift ends within 30 m of another resort's. With "Linked domains" on, resorts inside a bigger domain are counted as part of it, and lift-pass networks of unlinked valleys, such as Dolomiti Superski, are hidden.</p>
 
     <h3>The snow line</h3>
-    <p>With "Adjust for aspect" on (the default), the snow line is the snow line on north-facing slopes (south-facing in the southern hemisphere). Sunnier slopes hold snow less well: in Météo-France's snow model, a south face's snow line sits about <span id="aspectRange">220–490 m</span> above a north face's, more in higher, drier ranges. Each piste is counted at the altitude a north face would need for the same snow, using the resort's median altitude to set how strong the effect is. It still doesn't account for glaciers or snowmaking, so treat it as a guide rather than a forecast. Snow model data: Météo-France.</p>
+    <p>With "Adjust for aspect" on (the default), the snow line is the snow line on north-facing slopes (south-facing in the southern hemisphere). Sunnier slopes hold snow less well: in Météo-France's snow model, a south face's snow line sits about <span id="aspectRange">220–490 m</span> above a north face's, more in higher, drier ranges. Each piste is counted at the altitude a north face would need for the same snow, using the resort's median altitude to set how strong the effect is. It doesn't account for glaciers<span id="snowlineSm"> or snowmaking</span>, so treat it as a guide rather than a forecast. Snow model data: Météo-France.</p>
 
     <div id="smAbout" hidden><h3>Mapped snowmaking</h3>
-    <p>Snowmaking comes from the snow guns mapped in OpenStreetMap (© OpenStreetMap contributors), refreshed every quarter. A run has mapped snowmaking when guns stand within 40 m of it along at least half its length, counting each gun as covering 75 m either way. Some resorts' guns are only partly mapped, so a run without mapped snowmaking may still have it: the gun count for each domain shows how much has been mapped. The snow line doesn't account for snowmaking.</p></div>
+    <p>Snowmaking comes from the snow guns mapped in OpenStreetMap (© OpenStreetMap contributors), refreshed every quarter. A run has mapped snowmaking when guns stand within 40 m of it along at least half its length, counting each gun as covering 75 m either way. Some resorts' guns are only partly mapped, so a run without mapped snowmaking may still have it: the gun count for each domain shows how much has been mapped. <span id="smLine">The snow line doesn't account for snowmaking.</span></p></div>
+
+    <div id="ssAbout" hidden><h3>Counting snowmaking</h3>
+    <p>With "Snowmaking" ticked, each run with mapped snowmaking counts as if the snow line were lower for it by the domain's snowmaking shift, everywhere: the rankings, the statistics, the map and the run profile. The shift is how far below the natural snow line snowmaking keeps a groomed piste open in most winters, from snowpack simulations of the French Alps and Pyrenees (Spandre et al., 2019). It grows with the number of hours cold enough to make snow, so it runs from about 500 m in mild, damp places to about 1,280 m in cold, dry ones. It is the most snowmaking can do with enough guns, water and power, so read a shifted run as "kept open by snowmaking in most winters, if the guns run", not as open today. Runs with no guns mapped gain nothing, so a resort whose guns aren't mapped ranks lower than it should. Cold hours: weather data by <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0), from Copernicus ERA5-Land, refreshed every quarter.</p></div>
 
     <h3>Fixing or adding data</h3>
     <p>All pistes and lifts come from <a href="https://www.openstreetmap.org" target="_blank" rel="noopener">OpenStreetMap</a>, via <a href="https://openskimap.org" target="_blank" rel="noopener">OpenSkiMap</a>. If a piste is missing, misnamed or has the wrong grade, you can fix it in OpenStreetMap: the <a href="https://wiki.openstreetmap.org/wiki/Piste_Maps" target="_blank" rel="noopener">piste mapping guide</a> explains how pistes and lifts are tagged, and <a href="https://openskimap.org" target="_blank" rel="noopener">OpenSkiMap</a> explains how its ski areas are built and how to report problems. Changes reach OpenSkiMap within about a day, and this site picks them up at its weekly rebuild.</p>
@@ -615,14 +618,19 @@ const unchecked = new Set(); // country codes switched off in the current region
 // Adjust for aspect (decision 020): piste km by north-face equivalent altitude, and each run's snow line raised by its
 // aspect fraction (0 facing the pole, 1 the equator) x the selected domain's aspect shift.
 const aspectOn = () => $("#aspect").checked;
-const histOf = a => aspectOn() ? a.hist_eq : a.hist;
-const ghOf = a => aspectOn() ? a.gh_eq : a.gh;
-let selA = { id: undefined, aa: 0 };
-const selectedA = () => selA.id === selectedId ? selA.aa : (selA = { id: selectedId, aa: DATA.find(x => x.id === selectedId)?.aa || 0 }).aa;
-const shiftOf = r => aspectOn() ? (r.f ?? 0.5) * selectedA() : 0;
-let SM = null; // mapped snowmaking ({covered, fetched, count}), when the build had the snow guns
+// Snowmaking (decisions 021, 022): ticked, runs with mapped snowmaking are outlined and, in domains with a snowmaking
+// shift S (a.ss), counted as if the snow line were S lower for them, everywhere the snow line is used.
+const smOn = () => !!SM && $("#sm").checked;
+const counted = a => smOn() && a.ss;
+const histOf = a => counted(a) ? (aspectOn() ? a.hist_eq_sm : a.hist_sm) : aspectOn() ? a.hist_eq : a.hist;
+const ghOf = a => counted(a) ? (aspectOn() ? a.gh_eq_sm : a.gh_sm) : aspectOn() ? a.gh_eq : a.gh;
+let selA = { id: undefined, aa: 0, ss: 0 };
+const selArea = () => selA.id === selectedId ? selA : (selA = (a => ({ id: selectedId, aa: a?.aa || 0, ss: a?.ss || 0 }))(DATA.find(x => x.id === selectedId)));
+const selectedA = () => selArea().aa, selectedS = () => selArea().ss;
+const shiftOf = r => (aspectOn() ? (r.f ?? 0.5) * selectedA() : 0) - (smOn() && smRun(r) ? selectedS() : 0);
+let SM = null; // mapped snowmaking ({covered, fetched, count, shift?}), when the build had the snow guns
 const smRun = r => SM && (r.cv ?? 0) >= SM.covered;
-const smVisibility = () => SM && $("#sm").checked ? "visible" : "none";
+const smVisibility = () => smOn() ? "visible" : "none";
 
 fetch("data/ski_area_stats.json", { cache: "no-cache" }).then(r => r.json()).then(d => {
   DATA = d.areas; BIN = d.bin; REGIONS = d.regions; COUNTRY_NAMES = d.countries;
@@ -632,6 +640,11 @@ fetch("data/ski_area_stats.json", { cache: "no-cache" }).then(r => r.json()).the
     $("#aspectRange").textContent = `${fmt(r10(q.intercept + q.slope * q.alt_min))}–${fmt(r10(q.intercept + q.slope * q.alt_max))} m`;
   }
   if (d.snowmaking) { SM = d.snowmaking; $("#smPill").hidden = $("#smAbout").hidden = false; }
+  if (SM?.shift) {
+    $("#ssAbout").hidden = false;
+    $("#smLine").textContent = "The snow line counts it only with \u201cSnowmaking\u201d ticked, in domains with a snowmaking shift (below).";
+    $("#snowlineSm").textContent = ", and counts snowmaking only with \u201cSnowmaking\u201d ticked";
+  }
   for (const a of DATA) { a.cc = a.countries.join(", "); a.label = a.name || "(unnamed)"; }
   buildRegionSelect();
   applyUrlState();
@@ -672,7 +685,8 @@ fetch("data/ski_area_stats.json", { cache: "no-cache" }).then(r => r.json()).the
   $("#sm").addEventListener("change", () => {
     if (mapReady) map.setLayoutProperty("runs-snowmaking", "visibility", smVisibility());
     $("#smLegend").hidden = smVisibility() === "none";
-    syncUrl();
+    render(); // the counted runs move the statistics, ranking, map and histogram
+    if ($("#runDlg").open && currentRun) openRun(currentRun);
   });
   $("#showLifts").addEventListener("change", e => {
     if (mapReady) for (const id of LIFT_LAYERS) map.setLayoutProperty(id, "visibility", e.target.checked ? "visible" : "none");
@@ -832,7 +846,7 @@ function applyUrlState() {
   if (p.has("min") && Number.isFinite(num("min"))) $("#minKm").value = Math.max(0, num("min"));
   if (p.get("linked") === "0") $("#domains").checked = false;
   if (p.get("aspect") === "0") $("#aspect").checked = false;
-  if (p.get("sm") === "0") $("#sm").checked = false;
+  $("#sm").checked = p.get("sm") === "1"; // off by default; an older sm=0 means off too
   $("#smLegend").hidden = smVisibility() === "none";
   if (Number.isFinite(num("snow")) && p.has("snow")) $("#thr").value = Math.min(3500, Math.max(500, Math.round(num("snow") / 100) * 100));
   if (p.get("off")) for (const d of p.get("off")) if (GRADES[+d]) gradesOff.add(+d);
@@ -865,7 +879,7 @@ function writeUrl() {
   if ((+$("#minKm").value || 0) !== 30) p.set("min", +$("#minKm").value || 0);
   if (!$("#domains").checked) p.set("linked", "0");
   if (!aspectOn()) p.set("aspect", "0");
-  if (SM && !$("#sm").checked) p.set("sm", "0");
+  if (smOn()) p.set("sm", "1");
   if (gradesOff.size) p.set("off", [...gradesOff].sort().join(""));
   if (histMode === "grade") p.set("view", "grade");
   if (sortKey !== "above" || sortDir !== -1) p.set("sort", `${sortKey}.${sortDir > 0 ? "asc" : "desc"}`);
@@ -1150,7 +1164,8 @@ function drawDetail(a, thr) {
   $("#dName").textContent = a.label;
   // Shaded faces point to the pole: north in the northern hemisphere, south in the southern.
   const [shady, sunny] = a.lat < 0 ? ["south", "North"] : ["north", "South"];
-  $("#histTitle").textContent = aspectView ? `Piste km by ${shady}-face equivalent altitude` : "Piste km by altitude";
+  $("#histTitle").textContent = (aspectView ? `Piste km by ${shady}-face equivalent altitude` : "Piste km by altitude")
+    + (counted(a) ? ", counting snowmaking" : "");
   // A linked domain the build joined from touching resorts names them, up to five.
   const linked = a.linked && `linking ${a.linked.slice(0, 5).join(", ")}${a.linked.length > 5 ? ` and ${a.linked.length - 5} more` : ""}`;
   $("#dWhere").textContent = [a.countries.map(c => COUNTRY_NAMES[c] || c).join(", "), parent && `part of ${parent.label}`, linked].filter(Boolean).join(", ");
@@ -1210,9 +1225,12 @@ function drawDetail(a, thr) {
     const tot = document.createElement("span"); tot.textContent = "dashed: all piste"; key.appendChild(tot);
   } else {
     $("#histNote").className = "";
-    $("#histNote").textContent = aspectView
+    const smNote = smOn() && SM.shift && a.smk > 0 && !a.ss ? "Snowmaking not counted for this domain yet. " : "";
+    $("#histNote").textContent = counted(a) ? `Gunned runs count ${fmt(a.ss)} m higher here`
+      + (aspectView ? `, ${sunny.toLowerCase()} faces ${fmt(a.aa)} m lower.` : ". Drag the orange line to move the snow line.")
+      : smNote + (aspectView
       ? `${sunny} faces count ${fmt(a.aa)} m lower here, east and west half that. Drag the orange line to move the snow line.`
-      : "Each bar is 100 m of altitude. Drag the orange line to move the snow line.";
+      : "Each bar is 100 m of altitude. Drag the orange line to move the snow line.");
   }
 
   const labelEvery = Math.ceil(bands.length / 8), tip = $("#histTip");
@@ -1320,7 +1338,8 @@ function openRun(r) {
     [`${fmt(top)}–${fmt(bottom)} m`, "top to bottom"], [Math.round(100 * (top - bottom) / L) + "%", "average gradient"],
     [Math.round(steepest) + "%", "steepest 50 m"],
     ...(SM ? [smRun(r) ? [Math.round(100 * r.cv) + "%", `of its length with mapped snowmaking (${r.g} guns)`]
-      : ["–", r.g ? `no snowmaking mapped (${r.g} gun${r.g > 1 ? "s" : ""}, ${Math.round(100 * r.cv)}% of its length)` : "no snowmaking mapped"]] : [])]) {
+      : ["–", r.g ? `no snowmaking mapped (${r.g} gun${r.g > 1 ? "s" : ""}, ${Math.round(100 * r.cv)}% of its length)` : "no snowmaking mapped"]] : []),
+    ...(smOn() && smRun(r) && selectedS() ? [[`${fmt(selectedS())} m`, "lower snow line: kept open by snowmaking in most winters, if the guns run"]] : [])]) {
     const d = document.createElement("div"), b = document.createElement("b"), s = document.createElement("span");
     b.textContent = v; s.textContent = label; d.append(b, s); stats.appendChild(d);
   }

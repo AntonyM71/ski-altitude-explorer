@@ -54,6 +54,17 @@ jobs:
           else
             echo "No snow guns published: building without snowmaking"
           fi
+      # Cold hours per gunned domain, fetched quarterly (Quarterly data refresh workflow), for the snowmaking shift S
+      # (decision 022). Without them no domain gets S, and the Snowmaking checkbox only outlines.
+      - name: Use the latest cold hours
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release download snow-coldhours-latest -p snow_coldhours.json -D data --clobber; then
+            echo "Using the published cold hours: $(jq -c '{fetched, remaining, domains: (.domains | length)}' data/snow_coldhours.json)"
+          else
+            echo "No cold hours published: building without the snowmaking shift"
+          fi
       - run: uv run python build_stats.py
       - name: Assemble site
         run: |

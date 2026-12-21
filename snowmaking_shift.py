@@ -11,7 +11,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections import Counter
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from snow_aspect import fit_line
@@ -165,6 +165,78 @@ def cold_hours(times, wet_bulb, lat, below=-2.0):
     return (sum(cold[s] for s in full) / len(full) if full else 0.0), len(full)
 
 
+WINTERS = 10  # most recent complete seasons a domain's cold hours average over
+STALE_YEARS = 3  # refetch a domain when its seasons end more than this before the latest complete one
+ALT_TOL_M = 100  # ...or when its median altitude has moved more than this from the altitude counted at
+STATS_URL = "https://antonym71.github.io/ski-altitude-explorer/data/ski_area_stats.json"
+
+
+def winters(today, lat):
+    """(first, last) starting years of the WINTERS most recent snowmaking seasons complete by `today`."""
+    last = today.year
+    while season_bounds(last, lat)[1] > today:
+        last -= 1
+    return last - WINTERS + 1, last
+
+
+def needs_fetch(prev, alt, last):
+    """Whether a domain's published hours (or None) must be fetched again for median altitude `alt`."""
+    return prev is None or last - prev["seasons"][1] > STALE_YEARS or abs(alt - prev["alt"]) > ALT_TOL_M
+
+
+def domain_hours(areas, previous, today, fetch=fetch_hourly):
+    """({domain id: hours entry}, domains left unfetched) for every domain with mapped snowmaking.
+
+    Fresh published entries are reused; new domains are fetched first, then the stalest. A rate limit that outlasts
+    fetch_hourly's retries stops the loop: unreached domains keep their published entry and wait for the next run.
+    """
+    out, todo = {}, []
+    for a in areas:
+        if a.get("smk", 0) <= 0:
+            continue
+        prev, (first, last) = previous.get(a["id"]), winters(today, a["lat"])
+        if needs_fetch(prev, a["median_alt"], last):
+            todo.append((prev["seasons"][1] if prev else -1, a, first, last))
+        else:
+            out[a["id"]] = prev
+    todo.sort(key=lambda t: t[0])
+    for i, (_, a, first, last) in enumerate(todo):
+        start, end = season_bounds(first, a["lat"])[0], season_bounds(last, a["lat"])[1] - timedelta(days=1)
+        try:
+            d = fetch(round(a["lat"], 3), round(a["lon"], 3), a["median_alt"], start.date().isoformat(),
+                      end.date().isoformat())["hourly"]
+        except urllib.error.HTTPError as e:
+            if e.code != 429:
+                raise
+            for _, rest, _, _ in todo[i:]:
+                if rest["id"] in previous:
+                    out[rest["id"]] = previous[rest["id"]]
+            return out, len(todo) - i
+        h, n = cold_hours(d["time"], d["wet_bulb_temperature_2m"], a["lat"])
+        if n:
+            out[a["id"]] = {"hours": round(h), "alt": a["median_alt"], "seasons": [first, last], "n": n}
+    return out, 0
+
+
+def write_domains(out_path, stats=STATS_URL, previous=None, today=None):
+    """Fetch the gunned domains' cold hours and write snow_coldhours.json (published by the quarterly refresh)."""
+    if stats.startswith("http"):
+        with urllib.request.urlopen(stats, timeout=120) as r:
+            areas = json.load(r)["areas"]
+    else:
+        areas = json.loads(Path(stats).read_text(encoding="utf-8"))["areas"]
+    prev = json.loads(Path(previous).read_text(encoding="utf-8")).get("domains", {}) if previous else {}
+    domains, remaining = domain_hours(areas, prev, today or datetime.now())
+    gunned = sum(a.get("smk", 0) > 0 for a in areas)
+    doc = {"fetched": datetime.now().date().isoformat(), "winters": WINTERS, "remaining": remaining,
+           "source": "Weather data by Open-Meteo.com (CC BY 4.0), from Copernicus ERA5-Land.",
+           "domains": dict(sorted(domains.items()))}
+    part = Path(str(out_path) + ".part")
+    part.write_text(json.dumps(doc, separators=(",", ":")) + "\n", encoding="utf-8")
+    part.replace(out_path)
+    print(f"{len(domains)} of {gunned} gunned domains have cold hours; {remaining} of {gunned} domains remaining")
+
+
 def write(path=Path(__file__).parent / "snowmaking_shift.json"):
     """Fit, print the table, and write the constants the build applies (decision 022)."""
     fit = report()
@@ -178,4 +250,14 @@ def write(path=Path(__file__).parent / "snowmaking_shift.json"):
 
 
 if __name__ == "__main__":
-    write()  # uv run python snowmaking_shift.py: fit S to cold hours on Spandre's massifs, write snowmaking_shift.json
+    import argparse
+
+    ap = argparse.ArgumentParser(description="Fit S (no arguments), or fetch the gunned domains' cold hours.")
+    ap.add_argument("--domains", metavar="OUT", help="write the cold hours of every domain with mapped snowmaking")
+    ap.add_argument("--stats", default=STATS_URL, help="the site's ski_area_stats.json, a URL or a path")
+    ap.add_argument("--previous", help="the last published snow_coldhours.json, whose fresh entries are reused")
+    args = ap.parse_args()
+    if args.domains:
+        write_domains(args.domains, args.stats, args.previous)
+    else:
+        write()

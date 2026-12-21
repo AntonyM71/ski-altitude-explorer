@@ -1,6 +1,6 @@
 name: Quarterly data refresh
 
-# Two independent jobs, each publishing a release file that the site deploy downloads; neither needs a code change.
+# Three independent jobs, each publishing a release file that the site deploy downloads; neither needs a code change.
 #
 # refit: re-fits the aspect-adjusted snow line's constants from Météo-France's snow model, over the five most recent complete
 # winters (snow_aspect.py; docs/decisions/020). When the fitted line changes, it publishes snow_aspect.json as an asset
@@ -12,6 +12,12 @@ name: Quarterly data refresh
 # cannons: fetches every snow gun mapped in OpenStreetMap (snow_cannons.py; docs/decisions/021) and publishes
 # snow_cannons.json as an asset of the "snow-cannons-latest" release, every run (OpenStreetMap changes between quarters),
 # then triggers a deploy. snow_cannons.py refuses an implausibly small fetch, which fails this job and keeps the last file.
+#
+# coldhours: counts cold hours (wet-bulb below -2 C, per snowmaking season) from Open-Meteo for every domain with mapped
+# snowmaking on the deployed site, the predictor of the snowmaking shift S (snowmaking_shift.py --domains; decision 022).
+# It reuses the published snow_coldhours.json ("snow-coldhours-latest") and fetches only new, stale or moved domains. On
+# Open-Meteo's hourly limit it publishes what it has and the next run carries on, so the first fill takes several runs
+# (workflow_dispatch). It publishes and triggers a deploy only when the domains' hours changed.
 
 on:
   schedule:
@@ -93,4 +99,41 @@ jobs:
           gh release view snow-cannons-latest >/dev/null 2>&1 || gh release create snow-cannons-latest --latest=false             --title "Snow guns" --notes-file notes.md
           gh release edit snow-cannons-latest --notes-file notes.md
           gh release upload snow-cannons-latest snow_cannons.json --clobber
+          gh workflow run deploy.yml --ref "${{ github.ref_name }}"
+
+  coldhours:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150 # about two hourly windows of Open-Meteo's free quota; the rest waits for the next run
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+      - name: Previous cold hours
+        run: |
+          if gh release download snow-coldhours-latest -p snow_coldhours.json -D previous; then
+            echo "Published file found: $(jq '.domains | length' previous/snow_coldhours.json) domains"
+          else
+            mkdir -p previous && echo '{"domains": {}}' > previous/snow_coldhours.json
+            echo "Nothing published yet: fetching every gunned domain"
+          fi
+      - name: Fetch
+        run: uv run python snowmaking_shift.py --domains snow_coldhours.json --previous previous/snow_coldhours.json | tee fetch.log
+      - name: Publish and deploy if the hours changed
+        run: |
+          if [ "$(jq -S .domains previous/snow_coldhours.json)" = "$(jq -S .domains snow_coldhours.json)" ]; then
+            echo "Unchanged: $(jq '.domains | length' snow_coldhours.json) domains"
+            exit 0
+          fi
+          {
+            echo "Cold hours per domain with mapped snowmaking, the predictor of the snowmaking shift (decision 022), fetched"
+            echo "by the Quarterly data refresh workflow. Not a software release: the site downloads snow_coldhours.json when"
+            echo "it deploys. Weather data by Open-Meteo.com (CC BY 4.0), from Copernicus ERA5-Land."
+            echo
+            echo "Fetched $(jq -r .fetched snow_coldhours.json): $(cat fetch.log)"
+          } > notes.md
+          gh release view snow-coldhours-latest >/dev/null 2>&1 || gh release create snow-coldhours-latest --latest=false \
+            --title "Snowmaking cold hours" --notes-file notes.md
+          gh release edit snow-coldhours-latest --notes-file notes.md
+          gh release upload snow-coldhours-latest snow_coldhours.json --clobber
           gh workflow run deploy.yml --ref "${{ github.ref_name }}"
