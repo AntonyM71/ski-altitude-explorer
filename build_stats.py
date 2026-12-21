@@ -76,7 +76,8 @@ def features(path):
     with open(path, encoding="utf-8") as f:
         for line in f:
             line = line.strip().rstrip(",")
-            if line.startswith('{"type":"Feature"') or line.startswith('{"properties"'):
+            # Any key order: OpenSkiMap's line prefix changed once already. The header line ends in "[", not "}".
+            if line.startswith("{") and line.endswith("}"):
                 yield json.loads(line)
 
 
