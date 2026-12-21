@@ -14,7 +14,7 @@ Prerequisite: `snowmaking-shift-adr` is merged, bringing `snowmaking_shift.py`, 
 
   Use no network: stub `fetch_hourly`.
 - [x] 1.2 Implement `snowmaking_shift.py --domains OUT [--stats URL_OR_PATH] [--previous PATH]`, with `WINTERS` = 10, `STALE_YEARS` = 3, `ALT_TOL_M` = 100. It writes `snow_coldhours.json` in the shape given in design.md, decision 2, via a `.part` file then replace, and logs "N of M domains remaining". Verify: the 1.1 tests pass, and `ruff check snowmaking_shift.py` is clean.
-- [ ] 1.3 Run it once for real on the live stats, against a path in the scratchpad. Verify:
+- [x] 1.3 Run it once for real on the live stats, against a path in the scratchpad. Verify:
   - it selects about 190 domains;
   - the first few hours fall within 500–3,500;
   - a stop on the rate limit leaves a valid partial file.
