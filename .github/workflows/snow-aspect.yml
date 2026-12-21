@@ -12,6 +12,8 @@ name: Quarterly data refresh
 # cannons: fetches every snow gun mapped in OpenStreetMap (snow_cannons.py; docs/decisions/021) and publishes
 # snow_cannons.json as an asset of the "snow-cannons-latest" release, every run (OpenStreetMap changes between quarters),
 # then triggers a deploy. snow_cannons.py refuses an implausibly small fetch, which fails this job and keeps the last file.
+#
+# The snowmaking shift's cold hours have their own daily workflow (snow-coldhours.yml).
 
 on:
   schedule:
@@ -94,3 +96,4 @@ jobs:
           gh release edit snow-cannons-latest --notes-file notes.md
           gh release upload snow-cannons-latest snow_cannons.json --clobber
           gh workflow run deploy.yml --ref "${{ github.ref_name }}"
+

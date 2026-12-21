@@ -18,6 +18,8 @@ import shapely
 from pyproj import Geod
 from shapely.geometry import LineString, shape
 
+from snowmaking_shift import s_for
+
 ROOT = Path(__file__).parent
 RAW = ROOT / "data" / "raw"
 OUT = ROOT / "data" / "ski_area_stats.json"
@@ -28,6 +30,10 @@ ASPECT = json.loads((ROOT / "snow_aspect.json").read_text(encoding="utf-8"))
 # Snow guns mapped in OpenStreetMap, fetched quarterly by snow_cannons.py (decision 021). Optional: without the file the
 # site has no snowmaking information.
 CANNONS = ROOT / "data" / "snow_cannons.json"
+# The snowmaking shift S's fit (decision 022), and each gunned domain's cold hours, fetched quarterly by
+# snowmaking_shift.py --domains. Optional: without the hours no domain gets S.
+SHIFT = json.loads((ROOT / "snowmaking_shift.json").read_text(encoding="utf-8"))
+COLDHOURS = ROOT / "data" / "snow_coldhours.json"
 GUN_SNAP_M = 40  # a gun this close to a run's line counts for it (guns stand at the piste edge)
 REACH_M = 75  # each gun covers this far either way along the run (neighbouring guns: median gap 64 m, p90 172 m)
 COVERED = 0.5  # a run with at least this share of its length covered has mapped snowmaking
@@ -237,6 +243,39 @@ def eq_fields(bins_eq, grade_bins_eq, a):
     }
 
 
+def domain_s(aid, smk, hours, fit):
+    """A domain's snowmaking shift S (m) from its published cold hours; None without hours or mapped snowmaking."""
+    if not hours or smk <= 0 or aid not in hours:
+        return None
+    return s_for(hours[aid]["hours"], fit)
+
+
+def sm_fields(rows, s, a):
+    """The stats fields for counting snowmaking: piste km with flagged runs counted s metres higher, by altitude and by
+    equivalent altitude (aspect shift a). rows: (grade, run bins, aspect fraction, flagged) per run."""
+    out = {"ss": round(s)}
+    for suffix, a_mult in (("_sm", 0), ("_eq_sm", 1)):
+        bins, grade_bins = Counter(), defaultdict(Counter)
+        for grade, run_bins, f_sun, flagged in rows:
+            moved = shift_bins(run_bins, f_sun * a * a_mult - (s if flagged else 0))
+            bins.update(moved)
+            grade_bins[grade].update(moved)
+        out["hist" + suffix] = {str(z): round(m / 1000, 3) for z, m in sorted(bins.items()) if m >= 0.5}
+        out["gh" + suffix] = {str(g): {str(z): round(m / 1000, 2) for z, m in sorted(c.items()) if m >= 5}
+                              for g, c in sorted(grade_bins.items())}
+    return out
+
+
+def snowmaking_block(cannons, hours, any_s):
+    """The stats file's top-level "snowmaking" entry: present with the snow guns; "shift" only when some domain has S."""
+    if not cannons:
+        return {}
+    block = {"covered": COVERED, "fetched": cannons["fetched"], "count": cannons["count"]}
+    if hours and any_s:
+        block["shift"] = {"hours_fetched": hours["fetched"], "fitted": SHIFT["fitted"], "source": SHIFT["source"]}
+    return {"snowmaking": block}
+
+
 def simplified(coords):
     """A run line as [[lon, lat, ele], ...], thinned to SIMPLIFY_M spacing; bad elevations become null."""
     if len(coords) < 2:
@@ -336,6 +375,9 @@ def main():
     pts = cannons["points"] if cannons else []
     grid = gun_grid(pts)
     print(f"{len(pts)} snow guns from {CANNONS}" if cannons else f"no {CANNONS}: building without snowmaking")
+    coldhours = json.loads(COLDHOURS.read_text(encoding="utf-8")) if cannons and COLDHOURS.exists() else None
+    hours = coldhours["domains"] if coldhours else None
+    print(f"cold hours for {len(hours)} domains from {COLDHOURS}" if hours else f"no {COLDHOURS}: no snowmaking shift")
 
     for f in features(RAW / "runs.geojson"):
         p = f["properties"]
@@ -391,9 +433,12 @@ def main():
             shared[pair] += 1
 
     snow_runs = defaultdict(list)  # area id -> its runs' (guns, km, covered)
-    for areas, grade, run_bins, lo, hi, _, _, snow in run_info:
+    sm_rows = defaultdict(list)  # area id -> its runs' (grade, bins, aspect fraction, flagged), for sm_fields()
+    for areas, grade, run_bins, lo, hi, _, f_sun, snow in run_info:
         for a in areas:
             snow_runs[a].append(snow)
+            if hours and a in hours:
+                sm_rows[a].append((grade, run_bins, f_sun, snow[2]))
             bins[a].update(run_bins)
             grade_bins[a][grade].update(run_bins)
             r = alt_range.setdefault(a, [lo, hi])
@@ -458,7 +503,7 @@ def main():
         for pl in p["places"]:
             country_names.setdefault(pl["iso3166_1Alpha2"], pl["localized"]["en"]["country"])
         dh = p["statistics"]["runs"]["byActivity"].get("downhill", {}).get("byDifficulty", {})
-        out.append({
+        rec = {
             "id": aid,
             "name": p["name"],
             "countries": countries,
@@ -480,7 +525,9 @@ def main():
                    for g, c in sorted(grade_bins[aid].items())},
             **eq_fields(bins_eq[aid], grade_bins_eq[aid], a_of[aid]),
             **(snow_fields(snow_runs[aid]) if cannons else {}),
-        })
+        }
+        s = domain_s(aid, rec.get("smk", 0), hours, SHIFT)
+        out.append(rec | (sm_fields(sm_rows[aid], s, a_of[aid]) if s is not None else {}))
 
     # Linked sets become synthetic domains; their members become its sub-areas.
     by_id = {a["id"]: a for a in out}
@@ -489,7 +536,7 @@ def main():
         members = [m for m in members if m in by_id]
         if len(members) < 2:
             continue
-        dom = linked_domain(members, by_id, parent, run_info, lift_info, snow=cannons is not None)
+        dom = linked_domain(members, by_id, parent, run_info, lift_info, snow=cannons is not None, hours=hours)
         linked_members[dom["id"]] = members
         area_lines[dom["id"]] = [j for m in members for j in area_lines_of(m, parent, area_lines)]
         for m in members:
@@ -507,7 +554,7 @@ def main():
 
     doc = {"bin": BIN, "built": date.today().isoformat(), "regions": REGIONS, "countries": dict(sorted(country_names.items())),
            "aspect": {k: ASPECT[k] for k in ("intercept", "slope", "alt_min", "alt_max", "fitted")},
-           **({"snowmaking": {"covered": COVERED, "fetched": cannons["fetched"], "count": cannons["count"]}} if cannons else {}),
+           **snowmaking_block(cannons, coldhours, any("ss" in a for a in out)),
            "areas": out}
     OUT.write_text(json.dumps(doc, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print(f"wrote {len(out)} ski areas to {OUT} ({OUT.stat().st_size / 1e6:.1f} MB)")
@@ -697,7 +744,7 @@ def find_linked_sets(ends, parent, pass_ids, shared, run_count, area_only):
     return [sorted(m, key=lambda a: -run_count[a]) for m in sets.values()]
 
 
-def linked_domain(members, by_id, parent, run_info, lift_info, snow=False):
+def linked_domain(members, by_id, parent, run_info, lift_info, snow=False, hours=None):
     """A synthetic domain for a linked set: every run and lift of its members and their sub-areas, counted once."""
     ms = sorted((by_id[m] for m in members), key=lambda a: -a["km"])
     member_ids = set(members)
@@ -730,7 +777,7 @@ def linked_domain(members, by_id, parent, run_info, lift_info, snow=False):
         name = names[0] if alone or len(names) == 1 else " / ".join(names[:3]) + (f" +{len(names) - 3}" if len(names) > 3 else "")
     placed = [a for a in ms if a["lon"] is not None]
     w = [a["km"] or 0.01 for a in placed]
-    return {
+    dom = {
         # From the member with the most runs, so the id (and shared links to it) survive members joining or leaving.
         "id": "linked-" + hashlib.sha1(members[0].encode()).hexdigest()[:16],
         "name": name,
@@ -755,6 +802,10 @@ def linked_domain(members, by_id, parent, run_info, lift_info, snow=False):
         "_runs": runs,
         "_lifts": lifts,
     }
+    s = domain_s(dom["id"], dom.get("smk", 0), hours, SHIFT)
+    if s is not None:
+        dom |= sm_fields([(r[1], r[2], r[6], r[7][2]) for r in mine], s, a_val)
+    return dom
 
 
 def hist_km(bins):
