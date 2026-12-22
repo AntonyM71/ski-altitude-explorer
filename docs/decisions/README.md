@@ -18,6 +18,7 @@ Each record explains one analytical decision: the problem, what we chose, the ev
 | [020](020-snow-by-aspect.md) | Snow by aspect: an equivalent altitude for every run | Proposed |
 | [021](021-mapped-snowmaking.md) | Mapped snowmaking: which runs have snow guns | Proposed |
 | [022](022-snowmaking-shift.md) | Snowmaking: how much lower a gunned run stays skiable | Proposed |
+| [023](023-bus-linked-domains.md) | Bus-linked domains: a switch to count linked domains a ski bus apart | Proposed |
 
 ## Busyness model (issue #3)
 

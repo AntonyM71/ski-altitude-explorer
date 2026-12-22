@@ -91,6 +91,7 @@ a { color: #8fd6ff; }
 .pill { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 11px; border-radius: 999px; white-space: nowrap; font-weight: 500; }
 button.pill { cursor: pointer; }
 .pill select { border: 0; background: transparent; font-weight: 700; padding: 0; max-width: 150px; field-sizing: content; }
+.pill:has(input:disabled) { opacity: .45; }
 .pill input[type=number] { width: 52px; border: 0; border-bottom: 1px solid var(--line); background: transparent; font-weight: 700; padding: 0 2px; }
 input[type=checkbox] { accent-color: var(--aero); margin: 0; }
 input[type=range] { accent-color: var(--marker); filter: drop-shadow(0 0 6px rgba(255, 138, 61, .55)); }
@@ -417,6 +418,7 @@ body.mapmode .maplegend .modalsnow { display: inline-flex; }
   </div>
   <label class="pill">At least <input id="minKm" type="number" min="0" step="10" value="30"> km</label>
   <label class="pill"><input id="domains" type="checkbox" checked> Linked domains</label>
+  <label class="pill" title="Count linked domains a short ski bus apart on one lift pass, such as Chamonix's areas, as one domain. The list is kept by hand."><input id="bus" type="checkbox"> Count bus links</label>
   <div class="snowline">
     <label for="thr">Snow line</label>
     <input id="thr" type="range" min="500" max="3500" step="100" value="2000">
@@ -558,6 +560,7 @@ body.mapmode .maplegend .modalsnow { display: inline-flex; }
 
     <h3>Linked domains</h3>
     <p>Domains come from OpenSkiMap, which groups resorts into linked areas such as Les Trois Vallées. Some linked domains, such as the Via Lattea, aren't grouped there, so this site joins resorts whose pistes or lifts meet: where a run or lift ends within 30 m of another resort's. With "Linked domains" on, resorts inside a bigger domain are counted as part of it, and lift-pass networks of unlinked valleys, such as Dolomiti Superski, are hidden.</p>
+    <p>"Count bus links" goes one step further, for skiers who don't mind a short ride: linked domains a short, frequent ski bus apart on one lift pass, such as Chamonix's areas or Davos and Klosters, count as one bus-linked domain in place of its members. The list is kept by hand. Some domains OpenSkiMap groups, such as Les Portes du Soleil, already include a bus link in places.</p>
 
     <h3>The snow line</h3>
     <p>With "Adjust for aspect" on (the default), the snow line is the snow line on north-facing slopes (south-facing in the southern hemisphere). Sunnier slopes hold snow less well: in Météo-France's snow model, a south face's snow line sits about <span id="aspectRange">220–490 m</span> above a north face's, more in higher, drier ranges. Each piste is counted at the altitude a north face would need for the same snow, using the resort's median altitude to set how strong the effect is. It doesn't account for glaciers<span id="snowlineSm"> or snowmaking</span>, so treat it as a guide rather than a forecast. Snow model data: Météo-France.</p>
@@ -649,7 +652,7 @@ fetch("data/ski_area_stats.json", { cache: "no-cache" }).then(r => r.json()).the
   buildRegionSelect();
   applyUrlState();
   $("#shareBtn").addEventListener("click", share);
-  ["thr", "minKm", "domains", "aspect"].forEach(id => $("#" + id).addEventListener("input", render));
+  ["thr", "minKm", "domains", "bus", "aspect"].forEach(id => $("#" + id).addEventListener("input", render));
   $("#region").addEventListener("input", () => { unchecked.clear(); pinned = false; render(); });
   $("#ccAll").addEventListener("click", () => { unchecked.clear(); render(); });
   $("#ccNone").addEventListener("click", () => { document.querySelectorAll("#ccList input").forEach(i => unchecked.add(i.value)); render(); });
@@ -775,10 +778,15 @@ function drawCountries(pool) {
   return on === entries.length ? "all countries" : `${on} of ${entries.length} countries`;
 }
 
+// Domains the linked view hides: sub-areas, pass networks, and bus-linked domains or, when bus links are counted,
+// their members (decision 023).
+const hiddenInLinked = a => !!(a.parent || a.pass_network || ($("#bus").checked ? a.bus_parent : a.bus));
+
 function current() {
   const thr = +$("#thr").value, region = $("#region").value, minKm = +$("#minKm").value || 0;
   const domains = $("#domains").checked;
-  const pool = DATA.filter(a => inRegion(a, region) && !(domains && (a.parent || a.pass_network)) && a.km >= minKm);
+  $("#bus").disabled = !domains;
+  const pool = DATA.filter(a => inRegion(a, region) && !(domains && hiddenInLinked(a)) && a.km >= minKm);
   const ccText = drawCountries(pool);
   // With grades switched off, the left column counts only the enabled grades' piste.
   const rows = [];
@@ -845,6 +853,7 @@ function applyUrlState() {
   if (p.get("x")) for (const c of p.get("x").split(",")) unchecked.add(c);
   if (p.has("min") && Number.isFinite(num("min"))) $("#minKm").value = Math.max(0, num("min"));
   if (p.get("linked") === "0") $("#domains").checked = false;
+  if (p.get("bus") === "1") $("#bus").checked = true;
   if (p.get("aspect") === "0") $("#aspect").checked = false;
   $("#sm").checked = p.get("sm") === "1"; // off by default; an older sm=0 means off too
   $("#smLegend").hidden = smVisibility() === "none";
@@ -878,6 +887,7 @@ function writeUrl() {
   if (unchecked.size) p.set("x", [...unchecked].sort().join(","));
   if ((+$("#minKm").value || 0) !== 30) p.set("min", +$("#minKm").value || 0);
   if (!$("#domains").checked) p.set("linked", "0");
+  if ($("#bus").checked) p.set("bus", "1");
   if (!aspectOn()) p.set("aspect", "0");
   if (smOn()) p.set("sm", "1");
   if (gradesOff.size) p.set("off", [...gradesOff].sort().join(""));
@@ -1168,7 +1178,11 @@ function drawDetail(a, thr) {
     + (counted(a) ? ", counting snowmaking" : "");
   // A linked domain the build joined from touching resorts names them, up to five.
   const linked = a.linked && `linking ${a.linked.slice(0, 5).join(", ")}${a.linked.length > 5 ? ` and ${a.linked.length - 5} more` : ""}`;
-  $("#dWhere").textContent = [a.countries.map(c => COUNTRY_NAMES[c] || c).join(", "), parent && `part of ${parent.label}`, linked].filter(Boolean).join(", ");
+  // A bus-linked domain names its members; a member names its bus-linked domain, which it isn't part of (decision 023).
+  const bus = a.bus && `linking by ski bus ${a.bus.slice(0, 5).join(", ")}${a.bus.length > 5 ? ` and ${a.bus.length - 5} more` : ""}`;
+  const busParent = a.bus_parent && DATA.find(p => p.id === a.bus_parent);
+  $("#dWhere").textContent = [a.countries.map(c => COUNTRY_NAMES[c] || c).join(", "), parent && `part of ${parent.label}`, linked, bus,
+    busParent && `linked by ski bus to ${busParent.label}`].filter(Boolean).join(", ");
   $("#crumb").textContent = `${a.region} › selected domain`;
   $("#sAbove").textContent = fmt(above) + " km";
   $("#sPct").textContent = Math.round(100 * above / a.km) + "%";
@@ -1404,7 +1418,9 @@ function setupFind() {
       const km = document.createElement("span"); km.className = "km"; km.textContent = fmt(a.km) + " km";
       const where = document.createElement("small");
       const parent = a.parent && DATA.find(p => p.id === a.parent);
-      where.textContent = [a.countries.map(c => COUNTRY_NAMES[c] || c).join(", "), a.region, parent && `part of ${parent.label}`].filter(Boolean).join(", ");
+      const busParent = a.bus_parent && DATA.find(p => p.id === a.bus_parent);
+      where.textContent = [a.countries.map(c => COUNTRY_NAMES[c] || c).join(", "), a.region, parent && `part of ${parent.label}`,
+        busParent && `linked by ski bus to ${busParent.label}`].filter(Boolean).join(", ");
       li.append(name, km, where);
       li.addEventListener("mousedown", e => { e.preventDefault(); pick(a); });
       list.appendChild(li);
@@ -1415,8 +1431,8 @@ function setupFind() {
   const pick = a => {
     $("#region").value = a.region;
     unchecked.clear();
-    // Sub-resorts stay pinned on the right rather than switching the domain filter off.
-    pinned = !!(a.parent || a.pass_network);
+    // Domains the linked view hides stay pinned on the right rather than switching the domain filter off.
+    pinned = hiddenInLinked(a);
     if (!pinned && a.km < (+$("#minKm").value || 0)) $("#minKm").value = 0;
     selectedId = a.id;
     input.value = ""; close(); input.blur();
