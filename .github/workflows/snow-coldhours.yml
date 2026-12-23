@@ -41,6 +41,7 @@ jobs:
             echo "Nothing published yet: fetching every gunned domain"
           fi
       - name: Fetch
+        shell: bash # -o pipefail: a crash fails here, not behind tee
         run: uv run python snowmaking_shift.py --domains snow_coldhours.json --previous previous/snow_coldhours.json | tee fetch.log
       - name: Publish and deploy if the hours changed
         run: |

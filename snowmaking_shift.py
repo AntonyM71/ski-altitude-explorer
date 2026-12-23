@@ -6,6 +6,7 @@ fitted on. See docs/superpowers/plans/2026-12-21-snowmaking-shift-research.md.
 
 import json
 import math
+import sys
 import time
 import urllib.error
 import urllib.parse
@@ -191,8 +192,8 @@ def domain_hours(areas, previous, today, fetch=fetch_hourly, limit=None):
     """({domain id: hours entry}, domains left unfetched) for every domain with mapped snowmaking.
 
     Fresh published entries are reused; new domains are fetched first, then the stalest. The loop stops after `limit`
-    fetches, or at a rate limit that outlasts `fetch`'s retries: unreached domains keep their published entry and wait
-    for the next run.
+    fetches, or at a rate limit or network failure that outlasts `fetch`'s retries: unreached domains keep their
+    published entry and wait for the next run.
     """
     out, todo = {}, []
     for a in areas:
@@ -211,9 +212,10 @@ def domain_hours(areas, previous, today, fetch=fetch_hourly, limit=None):
         try:
             d = fetch(round(a["lat"], 3), round(a["lon"], 3), a["median_alt"], start.date().isoformat(),
                       end.date().isoformat())["hourly"]
-        except urllib.error.HTTPError as e:
-            if e.code != 429:
+        except (urllib.error.URLError, TimeoutError) as e:  # a 429, or Open-Meteo unreachable from the runner
+            if isinstance(e, urllib.error.HTTPError) and e.code != 429:
                 raise
+            print(f"stopped at {a['id']}: {e}", file=sys.stderr)
             return out | {r["id"]: previous[r["id"]] for _, r, _, _ in todo[i:] if r["id"] in previous}, len(todo) - i
         h, n = cold_hours(d["time"], d["wet_bulb_temperature_2m"], a["lat"])
         if n:
