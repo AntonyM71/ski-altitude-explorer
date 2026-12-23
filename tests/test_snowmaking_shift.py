@@ -138,3 +138,29 @@ def test_domain_hours_stops_at_limit():
     fetch = fake_fetch()
     out, remaining = sm.domain_hours([area("n1"), area("n2"), area("old")], prev, TODAY, fetch, limit=1)
     assert len(fetch.calls) == 1 and set(out) == {"n1", "old"} and out["old"]["hours"] == 999 and remaining == 2
+
+
+def test_domain_hours_stops_on_network_error():
+    prev = {"old": {"hours": 999, "alt": 1500, "seasons": [2010, 2019], "n": 10}}
+    for err in (TimeoutError("handshake timed out"), sm.urllib.error.URLError("handshake timed out")):
+        ok = fake_fetch()
+
+        def fetch(*a, ok=ok, err=err):
+            if ok.calls:
+                raise err
+            return ok(*a)
+
+        out, remaining = sm.domain_hours([area("n1"), area("n2"), area("old")], prev, TODAY, fetch)
+        assert "n1" in out and "n2" not in out and out["old"]["hours"] == 999 and remaining == 2
+
+
+def test_domain_hours_raises_other_http_errors():
+    def fetch(*a):
+        raise sm.urllib.error.HTTPError("u", 400, "Bad Request", None, None)
+
+    try:
+        sm.domain_hours([area("n1")], {}, TODAY, fetch)
+    except sm.urllib.error.HTTPError as e:
+        assert e.code == 400
+    else:
+        raise AssertionError("a 400 is a bug in the request, not a reason to stop politely")
