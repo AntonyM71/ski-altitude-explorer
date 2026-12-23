@@ -5,8 +5,9 @@ name: Snowmaking cold hours
 #
 # Daily, and polite: each run reuses the published snow_coldhours.json ("snow-coldhours-latest"), fetches at most
 # MAX_FETCH (15) domains that are new, stale (seasons ending more than 3 years back) or moved, and stops at the first
-# rate-limit refusal without retrying. One 10-winter request counts as about 260 of Open-Meteo's free calls, and the
-# quota is shared with everyone on the runner's address, so 15 stays well inside a day's 10,000. Filling about 190
+# rate-limit refusal or stalled connection without retrying. One 10-winter request counts as about 260 of Open-Meteo's
+# free calls, and the quota is shared with everyone on the runner's address, so 15 stays well inside a day's 10,000;
+# requests go 30 s apart (SPACING_S) to stay under 600 a minute. Filling about 190
 # domains takes a couple of weeks; after that most days make no request at all, and new domains from the quarterly snow
 # guns are picked up within days. A deploy is triggered only when the domains' hours changed.
 
@@ -26,7 +27,7 @@ concurrency:
 jobs:
   coldhours:
     runs-on: ubuntu-latest
-    timeout-minutes: 20 # MAX_FETCH (15) requests of up to a minute each
+    timeout-minutes: 25 # MAX_FETCH (15) requests 30 s apart, one stall of up to a minute
     env:
       GH_TOKEN: ${{ github.token }}
     steps:

@@ -114,7 +114,7 @@ def fetch_hourly(lat, lon, elevation, start, end, retries=5):
         })
         for attempt in range(retries + 1):  # long hourly requests hit Open-Meteo's rate limit: back off and retry
             try:
-                with urllib.request.urlopen(f"{ARCHIVE}?{q}", timeout=300) as r:
+                with urllib.request.urlopen(f"{ARCHIVE}?{q}", timeout=60) as r:  # good ones take seconds
                     body = r.read()
                 break
             except urllib.error.HTTPError as e:
@@ -172,6 +172,9 @@ ALT_TOL_M = 100  # ...or when its median altitude has moved more than this from 
 # Domains fetched per run at most. A 10-winter hourly request counts as about 260 of Open-Meteo's free calls (5,000 an
 # hour, 10,000 a day, shared with everyone on the same runner address), so 15 stays well inside a day's quota.
 MAX_FETCH = 15
+# Seconds to wait after each fetch: about 260 calls a request, so 2 a minute stays under the free 600 calls a minute.
+# Back-to-back requests stalled at the TLS handshake on the runner after a few.
+SPACING_S = 30
 STATS_URL = "https://antonym71.github.io/ski-altitude-explorer/data/ski_area_stats.json"
 
 
@@ -232,7 +235,10 @@ def write_domains(out_path, stats=STATS_URL, previous=None, today=None, limit=MA
         areas = json.loads(Path(stats).read_text(encoding="utf-8"))["areas"]
     prev = json.loads(Path(previous).read_text(encoding="utf-8")).get("domains", {}) if previous else {}
     # No retries: a refusal means the shared quota is spent, so stop and leave the rest to the next run.
-    once = lambda *a: fetch_hourly(*a, retries=0)  # noqa: E731
+    def once(*a):
+        d = fetch_hourly(*a, retries=0)
+        time.sleep(SPACING_S)  # ponytail: also waits after the last fetch (30 s); fine for a nightly job
+        return d
     domains, remaining = domain_hours(areas, prev, today or datetime.now(), once, limit)
     gunned = sum(a.get("smk", 0) > 0 for a in areas)
     doc = {"fetched": datetime.now().date().isoformat(), "winters": WINTERS, "remaining": remaining,
